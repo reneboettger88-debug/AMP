@@ -1,0 +1,229 @@
+// Offline-Test der Audio-Engine: laedt Beispiel-Modelle aus NeuralAmpModelerCore,
+// schickt eine Gitarrenaufnahme durch die komplette Kette und prueft das Ergebnis.
+// Kein Audiogeraet noetig. Rueckgabewert 0 = alles bestanden.
+
+#include <chrono>
+#include <cstdio>
+
+#include <juce_audio_formats/juce_audio_formats.h>
+#include <juce_dsp/juce_dsp.h>
+
+#include "dsp/AmpEngine.h"
+
+namespace
+{
+int failures = 0;
+
+void check (bool ok, const juce::String& what)
+{
+    std::printf ("  [%s] %s\n", ok ? " OK " : "FAIL", what.toRawUTF8());
+    if (! ok)
+        ++failures;
+}
+
+float rmsOf (const std::vector<float>& v, size_t from = 0)
+{
+    double s = 0;
+    for (size_t i = from; i < v.size(); ++i)
+        s += (double) v[i] * v[i];
+    return v.size() > from ? (float) std::sqrt (s / double (v.size() - from)) : 0.0f;
+}
+
+bool allFinite (const std::vector<float>& v)
+{
+    for (auto x : v)
+        if (! std::isfinite (x))
+            return false;
+    return true;
+}
+
+std::vector<float> loadGuitar()
+{
+    juce::AudioFormatManager fm;
+    fm.registerBasicFormats();
+    const juce::File f (juce::String (GA_NAM_AUDIO) + "/input.wav");
+    std::unique_ptr<juce::AudioFormatReader> reader (fm.createReaderFor (f));
+    if (reader == nullptr)
+        return {};
+    const int n = (int) std::min<long long> (reader->lengthInSamples, 48000LL * 4); // max. 4 s
+    juce::AudioBuffer<float> buf ((int) reader->numChannels, n);
+    reader->read (&buf, 0, n, 0, true, true);
+    return std::vector<float> (buf.getReadPointer (0), buf.getReadPointer (0) + n);
+}
+
+std::vector<float> render (ga::AmpEngine& e, const std::vector<float>& in, int block, double& realtimeFactor, double rate)
+{
+    std::vector<float> out (in.size());
+    const auto t0 = std::chrono::steady_clock::now();
+    for (size_t pos = 0; pos < in.size(); pos += (size_t) block)
+    {
+        const int n = (int) std::min<size_t> ((size_t) block, in.size() - pos);
+        e.process (in.data() + pos, out.data() + pos, n);
+    }
+    const double secs = std::chrono::duration<double> (std::chrono::steady_clock::now() - t0).count();
+    realtimeFactor = (double) in.size() / rate / secs;
+    return out;
+}
+
+juce::File writeTestIr()
+{
+    // Synthetische "Box": kurzer Tiefpass-Ausklang, 100 ms
+    const double sr = 48000.0;
+    juce::AudioBuffer<float> ir (1, 4800);
+    juce::Random rnd (42);
+    float lp = 0.0f;
+    for (int i = 0; i < ir.getNumSamples(); ++i)
+    {
+        lp += 0.2f * ((rnd.nextFloat() * 2.0f - 1.0f) - lp);
+        ir.setSample (0, i, lp * std::exp (-(float) i / 600.0f));
+    }
+    auto file = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("ga_test_ir.wav");
+    file.deleteFile();
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatWriter> w (wav.createWriterFor (new juce::FileOutputStream (file), sr, 1, 24, {}, 0));
+    w->writeFromAudioSampleBuffer (ir, 0, ir.getNumSamples());
+    return file;
+}
+} // namespace
+
+int main()
+{
+    std::setvbuf (stdout, nullptr, _IONBF, 0);
+    std::printf ("GitarrenAmp Engine-Test\n");
+    const auto guitar = loadGuitar();
+    check (! guitar.empty(), "Gitarrenaufnahme geladen (" + juce::String ((int) guitar.size()) + " Samples)");
+    if (guitar.empty())
+        return 1;
+
+    const juce::String models[] = { "A2.nam", "wavenet_a1_standard.nam", "lstm.nam", "slimmable_wavenet.nam" };
+    const double rates[] = { 48000.0, 44100.0 };
+    const int blocks[] = { 64, 128, 480 };
+
+    for (auto& name : models)
+    {
+        const auto path = juce::String (GA_NAM_EXAMPLES) + "/" + name;
+        std::string err;
+        std::printf ("\nModell %s\n", name.toRawUTF8());
+
+        for (double rate : rates)
+        {
+            for (int block : blocks)
+            {
+                auto model = ga::NamModel::load (path.toStdString(), err);
+                if (model == nullptr)
+                {
+                    check (false, "Laden: " + juce::String (err));
+                    break;
+                }
+
+                ga::AmpEngine engine;
+                engine.setGate (false, -70.0f);
+                engine.prepare (rate, block);
+                engine.prepareModel (*model);
+                const bool resampling = model->isResampling();
+                engine.swapModel (std::move (model));
+
+                double rtf = 0;
+                auto out = render (engine, guitar, block, rtf, rate);
+                const float inRms = rmsOf (guitar), outRms = rmsOf (out, out.size() / 4);
+                check (allFinite (out) && outRms > 1e-4f && outRms < 10.0f,
+                       juce::String (rate / 1000.0, 1) + " kHz, Puffer " + juce::String (block)
+                           + (resampling ? " (umgerechnet)" : "") + ": Ausgang " + juce::String (juce::Decibels::gainToDecibels (outRms), 1)
+                           + " dB RMS (Eingang " + juce::String (juce::Decibels::gainToDecibels (inRms), 1) + " dB), "
+                           + juce::String (rtf, 1) + "x Echtzeit");
+                check (rtf > 2.0, "  schnell genug fuer Echtzeit (> 2x auf diesem Rechner)");
+            }
+        }
+    }
+
+    // --- Box-IR -------------------------------------------------------------
+    std::printf ("\nBox-IR\n");
+    {
+        std::string err;
+        auto model = ga::NamModel::load ((juce::String (GA_NAM_EXAMPLES) + "/A2.nam").toStdString(), err);
+        check (model != nullptr, "A2-Modell fuer den IR-Test geladen " + juce::String (err));
+        if (model == nullptr)
+            return 1;
+        ga::AmpEngine engine;
+        engine.setGate (false, -70.0f);
+        engine.prepare (48000.0, 128);
+        engine.prepareModel (*model);
+        engine.swapModel (std::move (model));
+
+        double rtf = 0;
+        auto dry = render (engine, guitar, 128, rtf, 48000.0);
+
+        engine.loadImpulseResponse (writeTestIr());
+        // Die Faltung laedt im Hintergrund; ein paar stille Bloecke geben ihr Zeit.
+        std::vector<float> silence (128, 0.0f), tmp (128);
+        for (int i = 0; i < 50; ++i)
+        {
+            engine.process (silence.data(), tmp.data(), 128);
+            juce::Thread::sleep (5);
+        }
+        engine.reset();
+        auto wet = render (engine, guitar, 128, rtf, 48000.0);
+
+        double diff = 0;
+        for (size_t i = 0; i < dry.size(); ++i)
+            diff += std::abs (dry[i] - wet[i]);
+        check (engine.hasImpulseResponse() && allFinite (wet) && diff > 1.0, "IR veraendert den Klang, "
+               + juce::String (rtf, 1) + "x Echtzeit mit Faltung");
+
+        engine.setCabEnabled (false);
+        engine.reset();
+        auto bypass = render (engine, guitar, 128, rtf, 48000.0);
+        double diff2 = 0;
+        for (size_t i = 0; i < dry.size(); ++i)
+            diff2 += std::abs (dry[i] - bypass[i]);
+        check (diff2 < diff * 0.05, "Box aus = trockener Amp");
+    }
+
+    // --- Noise Gate ----------------------------------------------------------
+    std::printf ("\nNoise Gate\n");
+    {
+        ga::AmpEngine engine;
+        engine.prepare (48000.0, 128);
+        engine.setGate (true, -60.0f);
+
+        std::vector<float> hiss (48000);
+        juce::Random rnd (7);
+        for (auto& x : hiss)
+            x = (rnd.nextFloat() * 2.0f - 1.0f) * 0.0003f; // ca. -73 dB Rauschen
+        double rtf = 0;
+        auto out = render (engine, hiss, 128, rtf, 48000.0);
+        check (rmsOf (out, 24000) < 1e-6f, "Rauschen unter der Schwelle wird stumm geschaltet");
+
+        auto play = render (engine, guitar, 128, rtf, 48000.0);
+        check (rmsOf (play) > rmsOf (guitar) * 0.5f, "Gitarre ueber der Schwelle kommt durch");
+    }
+
+    // --- Tone-Stack ----------------------------------------------------------
+    std::printf ("\nTone-Stack\n");
+    {
+        ga::AmpEngine engine;
+        engine.setGate (false, -70.0f);
+        engine.prepare (48000.0, 128);
+        double rtf = 0;
+        auto flat = render (engine, guitar, 128, rtf, 48000.0);
+        engine.setTone (12.0f, 0.0f, 0.0f, 0.0f);
+        engine.reset();
+        auto boosted = render (engine, guitar, 128, rtf, 48000.0);
+        check (rmsOf (boosted) > rmsOf (flat) * 1.05f, "Bass +12 dB macht das Signal kraeftiger");
+    }
+
+    // --- Pegelanzeige ---------------------------------------------------------
+    std::printf ("\nPegelanzeige\n");
+    {
+        ga::AmpEngine engine;
+        engine.setGate (false, -70.0f);
+        engine.prepare (48000.0, 128);
+        std::vector<float> loud (128, 1.2f), out (128);
+        engine.process (loud.data(), out.data(), 128);
+        check (engine.inputMeter.takePeak() > 1.1f && engine.inputMeter.clipped.load(), "Uebersteuerung wird erkannt");
+        check (engine.inputMeter.takePeak() < 1e-9f, "Spitzenwert wird nach dem Abholen zurueckgesetzt");
+    }
+
+    std::printf ("\n%s (%d Fehler)\n", failures == 0 ? "ALLES BESTANDEN" : "FEHLGESCHLAGEN", failures);
+    return failures == 0 ? 0 : 1;
+}

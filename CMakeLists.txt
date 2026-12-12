@@ -1,0 +1,118 @@
+cmake_minimum_required(VERSION 3.22)
+project(GitarrenAmp VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+option(GA_BUILD_TESTS "Offline-Tests der Audio-Engine bauen" ON)
+option(GA_BUILD_VST3 "Zusaetzlich ein VST3-Plugin bauen" OFF)
+set(ASIO_SDK_DIR "" CACHE PATH "Pfad zum Steinberg ASIO SDK (Ordner mit common/iasiodrv.h). Leer = ohne ASIO")
+
+# ---------------------------------------------------------------------------
+# Abhaengigkeiten (feste Versionen)
+# ---------------------------------------------------------------------------
+include(FetchContent)
+FetchContent_Declare(juce
+  GIT_REPOSITORY https://github.com/juce-framework/JUCE.git
+  GIT_TAG        8.0.6
+  GIT_SHALLOW    TRUE)
+FetchContent_Declare(namcore
+  GIT_REPOSITORY https://github.com/sdatkinson/NeuralAmpModelerCore.git
+  GIT_TAG        a17870c
+  GIT_SUBMODULES_RECURSE TRUE
+  SOURCE_SUBDIR  kein-cmake)   # nur Quellen holen; NAMs eigenes CMake baut Tools, die wir nicht brauchen
+FetchContent_MakeAvailable(juce namcore)
+
+set(NAM_DIR ${namcore_SOURCE_DIR})
+set(DSPTOOLS_DIR ${NAM_DIR}/Dependencies/AudioDSPTools)
+file(GLOB NAM_SOURCES ${NAM_DIR}/NAM/*.cpp ${NAM_DIR}/NAM/*/*.cpp ${NAM_DIR}/NAM/*/*/*.cpp)
+
+# OBJECT statt STATIC: NAM registriert seine Architekturen ueber statische Objekte,
+# die ein Linker bei einer statischen Bibliothek wegwerfen wuerde.
+add_library(nam_core OBJECT ${NAM_SOURCES})
+target_include_directories(nam_core PUBLIC ${NAM_DIR} ${DSPTOOLS_DIR}/dsp)
+target_include_directories(nam_core SYSTEM PUBLIC
+  ${NAM_DIR}/Dependencies/eigen ${NAM_DIR}/Dependencies/nlohmann)
+target_compile_definitions(nam_core PUBLIC NAM_SAMPLE_FLOAT NAM_ENABLE_A2_FAST)
+if(MSVC)
+  target_compile_definitions(nam_core PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _USE_MATH_DEFINES)
+  target_compile_options(nam_core PRIVATE /bigobj $<$<CONFIG:Release>:/O2>)
+else()
+  target_compile_options(nam_core PRIVATE $<$<CONFIG:Release>:-O3>)
+endif()
+set_target_properties(nam_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# Gemeinsame DSP-Quellen fuer App und Tests
+set(GA_DSP_SOURCES
+  Source/dsp/NamModel.cpp
+  Source/dsp/AmpEngine.cpp)
+
+# ---------------------------------------------------------------------------
+# Standalone-App
+# ---------------------------------------------------------------------------
+set(GA_FORMATS Standalone)
+if(GA_BUILD_VST3)
+  list(APPEND GA_FORMATS VST3)
+endif()
+
+juce_add_plugin(GitarrenAmp
+  PRODUCT_NAME "GitarrenAmp"
+  COMPANY_NAME "Rene Modular"
+  BUNDLE_ID "de.renemodular.gitarrenamp"
+  PLUGIN_MANUFACTURER_CODE Rmod
+  PLUGIN_CODE GAmp
+  IS_SYNTH FALSE
+  NEEDS_MIDI_INPUT FALSE
+  NEEDS_MIDI_OUTPUT FALSE
+  MICROPHONE_PERMISSION_ENABLED TRUE
+  MICROPHONE_PERMISSION_TEXT "GitarrenAmp braucht den Audioeingang fuer die Gitarre."
+  FORMATS ${GA_FORMATS})
+
+target_sources(GitarrenAmp PRIVATE
+  Source/PluginProcessor.cpp
+  Source/PluginEditor.cpp
+  ${GA_DSP_SOURCES})
+target_include_directories(GitarrenAmp PRIVATE Source)
+
+target_compile_definitions(GitarrenAmp PUBLIC
+  JUCE_WEB_BROWSER=0
+  JUCE_USE_CURL=0
+  JUCE_VST3_CAN_REPLACE_VST2=0
+  JUCE_DISPLAY_SPLASH_SCREEN=0
+  JUCE_USE_WIN_WEBVIEW2=0)
+
+if(ASIO_SDK_DIR)
+  target_compile_definitions(GitarrenAmp PUBLIC JUCE_ASIO=1)
+  target_include_directories(GitarrenAmp PRIVATE ${ASIO_SDK_DIR}/common)
+  message(STATUS "ASIO aktiviert: ${ASIO_SDK_DIR}")
+else()
+  message(STATUS "ASIO aus (ASIO_SDK_DIR nicht gesetzt) - WASAPI/DirectSound bleiben verfuegbar")
+endif()
+
+target_link_libraries(GitarrenAmp
+  PRIVATE
+    nam_core
+    juce::juce_audio_utils
+    juce::juce_dsp
+  PUBLIC
+    juce::juce_recommended_config_flags
+    juce::juce_recommended_lto_flags
+    juce::juce_recommended_warning_flags)
+
+# ---------------------------------------------------------------------------
+# Offline-Tests (ohne Audiogeraet)
+# ---------------------------------------------------------------------------
+if(GA_BUILD_TESTS)
+  juce_add_console_app(EngineTest PRODUCT_NAME "EngineTest")
+  target_sources(EngineTest PRIVATE tests/EngineTest.cpp ${GA_DSP_SOURCES})
+  target_include_directories(EngineTest PRIVATE Source)
+  target_compile_definitions(EngineTest PRIVATE
+    JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+    GA_NAM_EXAMPLES="${NAM_DIR}/example_models"
+    GA_NAM_AUDIO="${NAM_DIR}/example_audio")
+  target_link_libraries(EngineTest PRIVATE
+    nam_core juce::juce_dsp juce::juce_audio_formats
+    juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)
+  enable_testing()
+  add_test(NAME EngineTest COMMAND EngineTest)
+endif()
