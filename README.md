@@ -20,6 +20,29 @@ Stand: **Phase 1, Audio-Grundgerüst** (siehe Plan-Dokument im Projekt).
 - Samplerate-Umrechnung, wenn das Gerät nicht mit der Rate des Captures läuft (z. B. 44,1 statt 48 kHz)
 - Letzter Amp, Box und alle Regler werden beim Beenden gespeichert
 
+## Eingebaute Amps, Boxen und Werks-Presets
+
+Ohne eigene Dateien sofort spielbar. Es sind eigene DSP-Modelle (mehrstufige Röhrenkennlinie mit 4-fach
+Oversampling) und aus Filterketten erzeugte Box-IRs, angelehnt an bekannte Verstärker-Familien.
+Es sind keine Captures echter Geräte; für den echten Klang eines bestimmten Amps weiter `.nam`-Captures laden.
+
+| Amp | Charakter | Standard-Box |
+|---|---|---|
+| US Clean | glasklar, viel Headroom, ausgehöhlte Mitten | 1x12 Open Back |
+| Tweed Breakup | warm, mittig, bricht früh auf | 2x10 Open Back (Tweed) |
+| Brit Chime | glockig, Class-A-Kompression | 2x12 Open Back (Alnico) |
+| Brit Crunch | klassischer Rock-Crunch, Mittenbuckel | 4x12 Closed (Vintage) |
+| Brit Hi-Gain | Hardrock-Lead, stramme Bässe | 4x12 Closed (Vintage) |
+| US Hi-Gain | modernes Metal, tiefe Bässe, Mitten raus | 4x12 Closed (Modern) |
+
+Werks-Presets (Amp + Box + Regler): Clean Glas, Funk Clean, Blues Breakup, Chime Pop, Classic Rock,
+Hardrock Lead, Modern Metal, Djent Tight.
+
+Die Amp- und Box-Auswahl hat jeweils den Eintrag „Eigenes Capture (.nam)“ bzw. „Eigene IR (.wav)“.
+Laden per Knopf oder Drag & Drop schaltet automatisch darauf um. Alle eingebauten Amps sind auf etwa -18 dB
+Lautheit abgeglichen, damit beim Umschalten nichts springt.
+Code: `Source/dsp/BuiltinAmp.*`, `Source/dsp/BuiltinCabs.*`, `Source/FactoryPresets.h`.
+
 Noch nicht drin (kommt in Phase 2 bis 4): TONE3000-Login und Amp-Bibliothek, Stimmgerät, Presets und Slots A–D,
 Effekte, Amp-Grafiken.
 

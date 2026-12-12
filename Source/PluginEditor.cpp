@@ -1,4 +1,5 @@
 #include "PluginEditor.h"
+#include "FactoryPresets.h"
 
 #if JucePlugin_Build_Standalone
  #include <juce_audio_utils/juce_audio_utils.h>
@@ -43,13 +44,33 @@ AmpEditor::AmpEditor (AmpProcessor& p)
     audioButton.setVisible (false);
 #endif
 
-    for (auto* l : { &ampName, &cabName })
+    // Amp- und Box-Auswahl: Eintraege kommen aus den Parametern (eingebaute Modelle + "Eigenes ...")
+    if (auto* ap = dynamic_cast<juce::AudioParameterChoice*> (params.getParameter ("ampType")))
+        ampSelect.addItemList (ap->choices, 1);
+    if (auto* cp = dynamic_cast<juce::AudioParameterChoice*> (params.getParameter ("cabType")))
+        cabSelect.addItemList (cp->choices, 1);
+    for (auto* c : { &ampSelect, &cabSelect })
     {
-        l->setFont (juce::FontOptions (18.0f, juce::Font::bold));
-        l->setColour (juce::Label::textColourId, text);
-        addAndMakeVisible (l);
+        c->setColour (juce::ComboBox::textColourId, text);
+        addAndMakeVisible (c);
     }
-    for (auto* l : { &ampInfo, &statusLabel, &cpuLabel })
+    ampSelectAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (params, "ampType", ampSelect);
+    cabSelectAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (params, "cabType", cabSelect);
+
+    presetLabel.setText ("Preset:", juce::dontSendNotification);
+    presetLabel.setColour (juce::Label::textColourId, quiet);
+    addAndMakeVisible (presetLabel);
+    for (int i = 0; i < ga::numFactoryPresets; ++i)
+        presetBox.addItem (ga::factoryPresets[i].name, i + 1);
+    presetBox.setTextWhenNothingSelected ("Werks-Preset waehlen ...");
+    presetBox.onChange = [this]
+    {
+        if (const int id = presetBox.getSelectedId(); id > 0)
+            processor.applyFactoryPreset (id - 1);
+    };
+    addAndMakeVisible (presetBox);
+
+    for (auto* l : { &ampInfo, &cabInfo, &statusLabel, &cpuLabel })
     {
         l->setFont (juce::FontOptions (13.0f));
         l->setColour (juce::Label::textColourId, quiet);
@@ -96,7 +117,7 @@ AmpEditor::AmpEditor (AmpProcessor& p)
 
     setResizable (true, true);
     setResizeLimits (820, 480, 1600, 900);
-    setSize (980, 540);
+    setSize (980, 560);
     startTimerHz (4);
 }
 
@@ -146,9 +167,8 @@ void AmpEditor::chooseCab()
 
 void AmpEditor::refreshStatus()
 {
-    ampName.setText (processor.getAmpName(), juce::dontSendNotification);
     ampInfo.setText (processor.getAmpInfo(), juce::dontSendNotification);
-    cabName.setText (processor.getCabName(), juce::dontSendNotification);
+    cabInfo.setText (processor.getCabInfo(), juce::dontSendNotification);
     statusLabel.setText (processor.getLastError(), juce::dontSendNotification);
     repaint();
 }
@@ -175,7 +195,7 @@ void AmpEditor::filesDropped (const juce::StringArray& files, int, int)
 void AmpEditor::timerCallback()
 {
     juce::String s;
-    s << "CPU " << juce::String (processor.getCpuLoad() * 100.0f, 0) << " %   "
+    s << "CPU " << juce::String (juce::roundToInt (processor.getCpuLoad() * 100.0f)) << " %   "
       << juce::String (processor.getEngine().getSampleRate() / 1000.0, 1) << " kHz, Puffer "
       << processor.getEngine().getMaxBlockSize() << " ("
       << juce::String (1000.0 * processor.getEngine().getMaxBlockSize() / processor.getEngine().getSampleRate(), 1) << " ms)";
@@ -204,11 +224,11 @@ void AmpEditor::paint (juce::Graphics& g)
     g.setColour (accent.withAlpha (0.6f));
     g.drawRoundedRectangle (plate, 8.0f, 1.5f);
 
-    if (! processor.getEngine().hasModel())
+    if (! processor.getEngine().hasAmp())
     {
         g.setColour (quiet);
         g.setFont (juce::FontOptions (14.0f));
-        g.drawText ("Ziehe eine .nam-Datei (Amp) und eine .wav-Datei (Box) hierher oder nutze die Knoepfe oben.",
+        g.drawText ("Waehle einen eingebauten Amp oder ziehe eine .nam-Datei (Amp) bzw. .wav-Datei (Box) hierher.",
                     plate.removeFromBottom (24.0f).toNearestInt(), juce::Justification::centred);
     }
 
@@ -227,6 +247,9 @@ void AmpEditor::resized()
     loadCabButton.setBounds (header.removeFromRight (130));
     header.removeFromRight (8);
     loadAmpButton.setBounds (header.removeFromRight (130));
+    header.removeFromRight (16);
+    presetLabel.setBounds (header.removeFromLeft (52));
+    presetBox.setBounds (header.removeFromLeft (juce::jmin (240, header.getWidth())));
 
     auto footer = r.removeFromBottom (56).reduced (12, 8);
     cpuLabel.setBounds (footer.removeFromRight (290));
@@ -235,12 +258,13 @@ void AmpEditor::resized()
     outMeter.setBounds (footer.reduced (4, 0));
 
     r.reduce (16, 10);
-    auto names = r.removeFromTop (52);
-    auto left = names.removeFromLeft (names.getWidth() / 2);
-    ampName.setBounds (left.removeFromTop (28));
+    statusLabel.setBounds (r.removeFromTop (18));
+    auto names = r.removeFromTop (54);
+    auto left = names.removeFromLeft (names.getWidth() / 2).withTrimmedRight (12);
+    ampSelect.setBounds (left.removeFromTop (28).withWidth (juce::jmin (260, left.getWidth())));
     ampInfo.setBounds (left);
-    cabName.setBounds (names.removeFromTop (28));
-    statusLabel.setBounds (names);
+    cabSelect.setBounds (names.removeFromTop (28).withWidth (juce::jmin (260, names.getWidth())));
+    cabInfo.setBounds (names);
 
     auto options = r.removeFromBottom (36);
     gateOn.setBounds (options.removeFromLeft (80));

@@ -45,7 +45,9 @@ set_target_properties(nam_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Gemeinsame DSP-Quellen fuer App und Tests
 set(GA_DSP_SOURCES
   Source/dsp/NamModel.cpp
-  Source/dsp/AmpEngine.cpp)
+  Source/dsp/AmpEngine.cpp
+  Source/dsp/BuiltinAmp.cpp
+  Source/dsp/BuiltinCabs.cpp)
 
 # ---------------------------------------------------------------------------
 # Standalone-App

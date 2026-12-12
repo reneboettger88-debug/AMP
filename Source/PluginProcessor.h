@@ -9,7 +9,9 @@
     GitarrenAmp: Mono-Gitarrensignal rein, Amp-Capture + Box-IR, Stereo raus.
     Laeuft als Standalone-App (JUCE-Standalone-Huelle mit Audio-Einstellungen).
 */
-class AmpProcessor : public juce::AudioProcessor
+class AmpProcessor : public juce::AudioProcessor,
+                     private juce::AudioProcessorValueTreeState::Listener,
+                     private juce::AsyncUpdater
 {
 public:
     AmpProcessor();
@@ -47,7 +49,11 @@ public:
     juce::String getAmpName() const;
     juce::String getAmpInfo() const;
     juce::String getCabName() const;
+    juce::String getCabInfo() const;
     juce::String getLastError() const;
+
+    /** Setzt Amp, Box und Regler auf ein Werks-Preset (Message-Thread). */
+    void applyFactoryPreset (int index);
 
     /** Wird auf dem Message-Thread aufgerufen, wenn sich Amp, Box oder ein Fehler aendert. */
     std::function<void()> onStatusChanged;
@@ -61,6 +67,11 @@ public:
 private:
     void installModel (std::unique_ptr<ga::NamModel> m, juce::File file, juce::String error);
     void applyParameters() noexcept;
+    void setParam (const juce::String& id, float plainValue);
+
+    // Boxwahl: Parameter kann aus jedem Thread kommen, die IR wird auf dem Message-Thread erzeugt.
+    void parameterChanged (const juce::String& id, float newValue) override;
+    void handleAsyncUpdate() override;
 
     juce::AudioProcessorValueTreeState params;
     ga::AmpEngine engine;
@@ -81,6 +92,10 @@ private:
     std::atomic<float>* pCalibrate = nullptr;
     std::atomic<float>* pInterfaceDbu = nullptr;
     std::atomic<float>* pInputChannel = nullptr;
+    std::atomic<float>* pAmpType = nullptr;
+    std::atomic<float>* pCabType = nullptr;
+    int loadedCab = -1; // -1 keine, 0 eigene .wav, 1..N eingebaute Box (nur Message-Thread)
+    bool ampLoadPending = false; // nur Message-Thread
 
     mutable juce::CriticalSection statusLock;
     juce::File ampFile, cabFile;

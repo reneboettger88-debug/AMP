@@ -129,6 +129,7 @@ void AmpEngine::prepare (double newSampleRate, int maxBlockSize)
     gate.prepare (sampleRate);
     tone.prepare (sampleRate);
     cab.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
+    builtin.prepare (sampleRate, maxBlock);
 
     inGain.reset (sampleRate, 0.02);
     outGain.reset (sampleRate, 0.02);
@@ -143,6 +144,7 @@ void AmpEngine::prepare (double newSampleRate, int maxBlockSize)
 void AmpEngine::reset() noexcept
 {
     cab.reset();
+    builtin.reset();
     tone.prepare (sampleRate);
     gate.prepare (sampleRate);
 }
@@ -150,7 +152,7 @@ void AmpEngine::reset() noexcept
 float AmpEngine::getEffectiveInputGainDb() const noexcept
 {
     float db = inputGainDb.load();
-    if (calibrate.load() && modelHasInputLevel.load())
+    if (ampType.load() == 0 && calibrate.load() && modelHasInputLevel.load())
         db += interfaceLevelDbu.load() - modelInputDbu.load();
     return db;
 }
@@ -158,7 +160,8 @@ float AmpEngine::getEffectiveInputGainDb() const noexcept
 float AmpEngine::getOutputTrimDb() const noexcept
 {
     // Wie im NAM-Plugin: Modelle auf ca. -18 dB Lautheit angleichen.
-    if (normalize.load() && modelHasLoudness.load())
+    // Eingebaute Amps sind bereits auf diese Lautheit abgestimmt.
+    if (ampType.load() == 0 && normalize.load() && modelHasLoudness.load())
         return -18.0f - modelLoudnessDb.load();
     return 0.0f;
 }
@@ -190,6 +193,13 @@ void AmpEngine::loadImpulseResponse (const juce::File& wav)
     irLoaded = true;
 }
 
+void AmpEngine::loadImpulseResponse (juce::AudioBuffer<float>&& ir, double irSampleRate)
+{
+    cab.loadImpulseResponse (std::move (ir), irSampleRate, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::no,
+                             juce::dsp::Convolution::Normalise::yes);
+    irLoaded = true;
+}
+
 void AmpEngine::clearImpulseResponse()
 {
     irLoaded = false;
@@ -217,7 +227,13 @@ void AmpEngine::processChunk (const float* in, float* out, int n) noexcept
     // 2. Gate-Erkennung am sauberen Eingang
     gate.computeGains (x, gateGains.data(), n);
 
-    // 3. Amp-Capture
+    // 3. Amp: eingebautes Modell oder NAM-Capture
+    if (const int type = ampType.load (std::memory_order_relaxed); type > 0)
+    {
+        builtin.setVoicing (type - 1);
+        builtin.process (x, n);
+    }
+    else
     {
         const juce::SpinLock::ScopedTryLockType lock (modelLock);
         if (lock.isLocked() && model != nullptr)

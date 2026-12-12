@@ -36,7 +36,11 @@ private:
     juce::LookAndFeel_V4 lnf;
 
     juce::TextButton loadAmpButton { "Amp laden ..." }, loadCabButton { "Box laden ..." }, audioButton { "Audio-Einstellungen" };
-    juce::Label ampName, ampInfo, cabName, statusLabel, cpuLabel;
+    juce::Label ampInfo, cabInfo, statusLabel, cpuLabel, presetLabel;
+
+    // Auswahl: Werks-Preset, Amp (eingebaut oder eigenes Capture), Box (eingebaut oder eigene IR)
+    juce::ComboBox presetBox, ampSelect, cabSelect;
+    std::unique_ptr<juce::AudioProcessorValueTreeState::ComboBoxAttachment> ampSelectAtt, cabSelectAtt;
 
     Knob gain, gate, bass, middle, treble, presence, master;
 

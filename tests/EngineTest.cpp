@@ -9,6 +9,7 @@
 #include <juce_dsp/juce_dsp.h>
 
 #include "dsp/AmpEngine.h"
+#include "dsp/BuiltinCabs.h"
 
 namespace
 {
@@ -222,6 +223,104 @@ int main()
         engine.process (loud.data(), out.data(), 128);
         check (engine.inputMeter.takePeak() > 1.1f && engine.inputMeter.clipped.load(), "Uebersteuerung wird erkannt");
         check (engine.inputMeter.takePeak() < 1e-9f, "Spitzenwert wird nach dem Abholen zurueckgesetzt");
+    }
+
+    // --- Eingebaute Amps ------------------------------------------------------
+    const auto waitForIr = [] (ga::AmpEngine& e, int block)
+    {
+        // Die Faltung laedt im Hintergrund; ein paar stille Bloecke geben ihr Zeit.
+        std::vector<float> silence ((size_t) block, 0.0f), tmp ((size_t) block);
+        for (int i = 0; i < 50; ++i)
+        {
+            e.process (silence.data(), tmp.data(), block);
+            juce::Thread::sleep (5);
+        }
+        e.reset();
+    };
+
+    std::printf ("\nEingebaute Amps (mit ihrer Standard-Box)\n");
+    for (int a = 0; a < ga::BuiltinAmp::getNumVoicings(); ++a)
+    {
+        const auto& v = ga::BuiltinAmp::getVoicing (a);
+        for (double rate : rates)
+        {
+            const int block = rate == 48000.0 ? 128 : 64;
+            ga::AmpEngine engine;
+            engine.setGate (false, -70.0f);
+            engine.prepare (rate, block);
+            engine.setAmpType (a + 1);
+            engine.loadImpulseResponse (ga::BuiltinCabs::makeImpulseResponse (v.defaultCab, 48000.0), 48000.0);
+            waitForIr (engine, block);
+
+            double rtf = 0;
+            auto out = render (engine, guitar, block, rtf, rate);
+            const float db = juce::Decibels::gainToDecibels (rmsOf (out, out.size() / 4));
+            check (engine.hasAmp() && allFinite (out) && db > -26.0f && db < -10.0f,
+                   juce::String (v.name) + " + " + ga::BuiltinCabs::getName (v.defaultCab) + ", "
+                       + juce::String (rate / 1000.0, 1) + " kHz/" + juce::String (block) + ": Ausgang "
+                       + juce::String (db, 1) + " dB RMS (Ziel ca. -18), " + juce::String (rtf, 1) + "x Echtzeit");
+            check (rtf > 2.0, "  schnell genug fuer Echtzeit");
+        }
+    }
+
+    std::printf ("\nEingebaute Boxen\n");
+    {
+        std::vector<std::vector<float>> outs;
+        for (int c = 0; c < ga::BuiltinCabs::getNumCabs(); ++c)
+        {
+            auto ir = ga::BuiltinCabs::makeImpulseResponse (c, 48000.0);
+            bool finite = true;
+            for (int i = 0; i < ir.getNumSamples(); ++i)
+                finite = finite && std::isfinite (ir.getSample (0, i));
+
+            ga::AmpEngine engine;
+            engine.setGate (false, -70.0f);
+            engine.prepare (48000.0, 128);
+            engine.setAmpType (4); // Brit Crunch
+            engine.loadImpulseResponse (std::move (ir), 48000.0);
+            waitForIr (engine, 128);
+            double rtf = 0;
+            outs.push_back (render (engine, guitar, 128, rtf, 48000.0));
+            check (finite && allFinite (outs.back()) && rmsOf (outs.back()) > 1e-3f,
+                   juce::String (ga::BuiltinCabs::getName (c)) + ": IR gueltig, Ausgang "
+                       + juce::String (juce::Decibels::gainToDecibels (rmsOf (outs.back())), 1) + " dB RMS");
+        }
+
+        // Jede Box muss anders klingen als jede andere (normierte Korrelation < 0,995)
+        bool allDifferent = true;
+        for (size_t i = 0; i < outs.size(); ++i)
+            for (size_t j = i + 1; j < outs.size(); ++j)
+            {
+                double xy = 0, xx = 0, yy = 0;
+                for (size_t k = 0; k < outs[i].size(); ++k)
+                {
+                    xy += (double) outs[i][k] * outs[j][k];
+                    xx += (double) outs[i][k] * outs[i][k];
+                    yy += (double) outs[j][k] * outs[j][k];
+                }
+                const double corr = xy / std::sqrt (xx * yy + 1e-30);
+                if (corr > 0.995)
+                {
+                    allDifferent = false;
+                    std::printf ("    zu aehnlich: %s / %s (%.4f)\n", ga::BuiltinCabs::getName ((int) i), ga::BuiltinCabs::getName ((int) j), corr);
+                }
+            }
+        check (allDifferent, "Alle Boxen klingen unterschiedlich");
+    }
+
+    std::printf ("\nAmp-Wechsel im laufenden Betrieb\n");
+    {
+        ga::AmpEngine engine;
+        engine.setGate (false, -70.0f);
+        engine.prepare (48000.0, 128);
+        std::vector<float> out (guitar.size());
+        for (size_t pos = 0, blk = 0; pos < guitar.size(); pos += 128, ++blk)
+        {
+            engine.setAmpType ((int) (blk / 20) % (ga::BuiltinAmp::getNumVoicings() + 1)); // inkl. 0 = ohne Capture
+            const int n = (int) std::min<size_t> (128, guitar.size() - pos);
+            engine.process (guitar.data() + pos, out.data() + pos, n);
+        }
+        check (allFinite (out) && rmsOf (out) > 1e-3f, "Umschalten zwischen allen Amps ohne ungueltige Werte");
     }
 
     std::printf ("\n%s (%d Fehler)\n", failures == 0 ? "ALLES BESTANDEN" : "FEHLGESCHLAGEN", failures);

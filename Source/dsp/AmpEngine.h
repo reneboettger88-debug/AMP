@@ -5,6 +5,7 @@
 
 #include <juce_dsp/juce_dsp.h>
 
+#include "BuiltinAmp.h"
 #include "NamModel.h"
 
 namespace ga
@@ -101,6 +102,12 @@ public:
     void setNormalizeOutput (bool on) noexcept { normalize = on; }
     void setCalibration (bool on, float interfaceDbu) noexcept { calibrate = on; interfaceLevelDbu = interfaceDbu; }
 
+    /** 0 = geladenes NAM-Capture, 1..N = eingebauter Amp (BuiltinAmp-Index + 1). */
+    void setAmpType (int type) noexcept { ampType = type; }
+    int getAmpType() const noexcept { return ampType.load(); }
+    /** Ist gerade ein Amp aktiv (eingebaut oder geladenes Capture)? */
+    bool hasAmp() const noexcept { return ampType.load() > 0 || modelLoaded.load(); }
+
     // --- Amp-Modell (Message-Thread) ----------------------------------------
     /** Setzt ein neues Modell ein (muss mit prepare() dieser Engine vorbereitet sein) und gibt das alte zurueck. */
     std::unique_ptr<NamModel> swapModel (std::unique_ptr<NamModel> newModel);
@@ -110,6 +117,8 @@ public:
 
     // --- Box-IR (Message-Thread) --------------------------------------------
     void loadImpulseResponse (const juce::File& wav);
+    /** Laedt eine erzeugte IR (eingebaute Box). */
+    void loadImpulseResponse (juce::AudioBuffer<float>&& ir, double irSampleRate);
     void clearImpulseResponse();
     bool hasImpulseResponse() const noexcept { return irLoaded.load(); }
 
@@ -135,6 +144,9 @@ private:
     std::atomic<bool> modelLoaded { false };
     std::atomic<float> modelInputDbu { 0.0f }, modelLoudnessDb { 0.0f };
     std::atomic<bool> modelHasInputLevel { false }, modelHasLoudness { false };
+
+    std::atomic<int> ampType { 0 };
+    BuiltinAmp builtin;
 
     NoiseGate gate;
     ToneStack tone;
