@@ -7,28 +7,34 @@
 
 namespace
 {
-const juce::Colour bg (0xff1b1d21), panel (0xff26292e), accent (0xffe8a33d), text (0xffeeeeee), quiet (0xff9aa0a6);
+using namespace ga;
+const juce::Colour text = rm::text, quiet = rm::quiet;
+
+juce::String u8 (const char* utf8) { return juce::String::fromUTF8 (utf8); }
 
 bool isAmpFile (const juce::String& f) { return f.endsWithIgnoreCase (".nam"); }
 bool isCabFile (const juce::String& f) { return f.endsWithIgnoreCase (".wav"); }
+
+juce::File photoFolder()
+{
+    return juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("GitarrenAmp").getChildFile ("Bilder");
+}
 } // namespace
 
 AmpEditor::AmpEditor (AmpProcessor& p)
     : AudioProcessorEditor (p), processor (p),
       inMeter (p.getEngine().inputMeter, "IN"), outMeter (p.getEngine().outputMeter, "OUT")
 {
-    lnf.setColourScheme (juce::LookAndFeel_V4::getMidnightColourScheme());
-    lnf.setColour (juce::Slider::rotarySliderFillColourId, accent);
-    lnf.setColour (juce::Slider::thumbColourId, accent);
-    lnf.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-    lnf.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff33373d));
-    lnf.setColour (juce::ToggleButton::tickColourId, accent);
     setLookAndFeel (&lnf);
+    logo = rm::logoImage();
+    addAndMakeVisible (stage);
 
     auto& params = p.getParameters();
 
-    for (auto* b : { &loadAmpButton, &loadCabButton, &audioButton })
+    for (auto* b : { &loadAmpButton, &loadCabButton, &audioButton, &photoButton })
         addAndMakeVisible (b);
+    photoButton.onClick = [this] { openPhotoFolder(); };
+    photoButton.setTooltip (u8 ("Eigene Fotos der Amps/Boxen hier ablegen (siehe LIESMICH.txt)"));
     loadAmpButton.onClick = [this] { chooseAmp(); };
     loadCabButton.onClick = [this] { chooseCab(); };
 
@@ -56,9 +62,20 @@ AmpEditor::AmpEditor (AmpProcessor& p)
     ampSelectAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (params, "ampType", ampSelect);
     cabSelectAtt = std::make_unique<juce::AudioProcessorValueTreeState::ComboBoxAttachment> (params, "cabType", cabSelect);
 
-    presetLabel.setText ("Preset:", juce::dontSendNotification);
-    presetLabel.setColour (juce::Label::textColourId, quiet);
+    presetLabel.setText ("Preset", juce::dontSendNotification);
+    presetLabel.setFont (rm::fraktur (26.0f));
+    presetLabel.setColour (juce::Label::textColourId, rm::gold);
+    presetLabel.setJustificationType (juce::Justification::centredRight);
     addAndMakeVisible (presetLabel);
+
+    ampHeading.setText (u8 ("Verst\xc3\xa4rker"), juce::dontSendNotification);
+    cabHeading.setText ("Box", juce::dontSendNotification);
+    for (auto* l : { &ampHeading, &cabHeading })
+    {
+        l->setFont (rm::fraktur (26.0f));
+        l->setColour (juce::Label::textColourId, rm::red);
+        addAndMakeVisible (l);
+    }
     presetBox.addSectionHeading ("Echte Amps (NAM-Captures)");
     for (int i = 0; i < processor.getNumFactoryPresets(); ++i)
     {
@@ -66,7 +83,7 @@ AmpEditor::AmpEditor (AmpProcessor& p)
             presetBox.addSectionHeading ("Synthetisch (DSP)");
         presetBox.addItem (processor.getFactoryPresetName (i), i + 1);
     }
-    presetBox.setTextWhenNothingSelected ("Werks-Preset waehlen ...");
+    presetBox.setTextWhenNothingSelected (u8 ("Werks-Preset w\xc3\xa4hlen ..."));
     presetBox.onChange = [this]
     {
         if (const int id = presetBox.getSelectedId(); id > 0)
@@ -77,19 +94,20 @@ AmpEditor::AmpEditor (AmpProcessor& p)
     for (auto* l : { &ampInfo, &cabInfo, &statusLabel, &cpuLabel })
     {
         l->setFont (juce::FontOptions (13.0f));
+        l->setJustificationType (juce::Justification::topLeft);
         l->setColour (juce::Label::textColourId, quiet);
         addAndMakeVisible (l);
     }
-    statusLabel.setColour (juce::Label::textColourId, juce::Colour (0xffff6b5e));
+    statusLabel.setColour (juce::Label::textColourId, rm::redHot);
     cpuLabel.setJustificationType (juce::Justification::centredRight);
 
-    addKnob (gain, "input", "GAIN");
-    addKnob (gate, "gate", "GATE");
-    addKnob (bass, "bass", "BASS");
-    addKnob (middle, "middle", "MIDDLE");
-    addKnob (treble, "treble", "TREBLE");
-    addKnob (presence, "presence", "PRESENCE");
-    addKnob (master, "master", "MASTER");
+    addKnob (gain, "input", "Gain");
+    addKnob (gate, "gate", "Gate");
+    addKnob (bass, "bass", "Bass");
+    addKnob (middle, "middle", "Middle");
+    addKnob (treble, "treble", "Treble");
+    addKnob (presence, "presence", "Presence");
+    addKnob (master, "master", "Master");
 
     for (auto* t : { &gateOn, &cabOn, &normalize, &calibrate })
         addAndMakeVisible (t);
@@ -116,12 +134,14 @@ AmpEditor::AmpEditor (AmpProcessor& p)
     addAndMakeVisible (inMeter);
     addAndMakeVisible (outMeter);
 
+    if (auto env = juce::SystemStats::getEnvironmentVariable ("GA_PREVIEW_PRESET", {}); env.isNotEmpty()) // nur zum Testen
+        processor.applyFactoryPreset (env.getIntValue());
     processor.onStatusChanged = [this] { refreshStatus(); };
     refreshStatus();
 
     setResizable (true, true);
-    setResizeLimits (820, 480, 1600, 900);
-    setSize (980, 560);
+    setResizeLimits (980, 680, 1800, 1100);
+    setSize (1120, 760);
     startTimerHz (4);
 }
 
@@ -137,8 +157,8 @@ void AmpEditor::addKnob (Knob& k, const juce::String& paramId, const juce::Strin
     k.slider.setTextValueSuffix (" dB");
     k.label.setText (labelText, juce::dontSendNotification);
     k.label.setJustificationType (juce::Justification::centred);
-    k.label.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-    k.label.setColour (juce::Label::textColourId, text);
+    k.label.setFont (rm::fraktur (24.0f));
+    k.label.setColour (juce::Label::textColourId, rm::gold);
     addAndMakeVisible (k.slider);
     addAndMakeVisible (k.label);
     k.attachment = std::make_unique<juce::AudioProcessorValueTreeState::SliderAttachment> (processor.getParameters(), paramId, k.slider);
@@ -174,7 +194,60 @@ void AmpEditor::refreshStatus()
     ampInfo.setText (processor.getAmpInfo(), juce::dontSendNotification);
     cabInfo.setText (processor.getCabInfo(), juce::dontSendNotification);
     statusLabel.setText (processor.getLastError(), juce::dontSendNotification);
+    updateStage();
     repaint();
+}
+
+juce::File AmpEditor::findPhoto (const juce::String& key, bool isCab) const
+{
+    const auto tryExt = [] (const juce::File& base) -> juce::File
+    {
+        for (auto* ext : { ".png", ".jpg", ".jpeg" })
+            if (auto f = base.withFileExtension (ext); f.existsAsFile())
+                return f;
+        return {};
+    };
+
+    // eigenes Capture / eigene IR: Foto mit gleichem Namen neben der Datei
+    if (key == "user")
+    {
+        const auto file = isCab ? processor.getCabFile() : processor.getAmpFile();
+        if (file != juce::File())
+            if (auto f = tryExt (file); f != juce::File())
+                return f;
+    }
+    return tryExt (photoFolder().getChildFile (art::photoBaseName (key, isCab)));
+}
+
+void AmpEditor::updateStage()
+{
+    const auto ampKey = processor.getAmpKey();
+    const auto cabKey = processor.getCabKey();
+    stage.setSelection (ampKey, processor.getAmpName(), cabKey, processor.getCabName(), processor.isCabEnabled(),
+                        findPhoto (ampKey, false), findPhoto (cabKey, true));
+}
+
+void AmpEditor::openPhotoFolder()
+{
+    auto dir = photoFolder();
+    dir.createDirectory();
+
+    auto readme = dir.getChildFile ("LIESMICH.txt");
+    juce::String t;
+    t << u8 ("Eigene Fotos f\xc3\xbcr die Amp-Ansicht\r\n")
+      << "======================================\r\n\r\n"
+      << u8 ("Lege hier .png- oder .jpg-Bilder ab. Der Dateiname bestimmt, wann das Bild erscheint.\r\n")
+      << u8 ("Ohne Foto zeigt die App ihre eigene Zeichnung. Nach dem Ablegen einfach Amp oder Preset neu w\xc3\xa4hlen.\r\n")
+      << u8 ("F\xc3\xbcr eigene .nam-Captures: Bild mit gleichem Namen neben die .nam-Datei legen (z. B. MeinAmp.png).\r\n\r\n")
+      << "Amps:\r\n";
+    for (const auto& line : processor.getPhotoNameList (false))
+        t << "  " << line << "\r\n";
+    t << "\r\nBoxen:\r\n";
+    for (const auto& line : processor.getPhotoNameList (true))
+        t << "  " << line << "\r\n";
+    readme.replaceWithText (t);
+
+    dir.startAsProcess();
 }
 
 bool AmpEditor::isInterestedInFileDrag (const juce::StringArray& files)
@@ -204,94 +277,122 @@ void AmpEditor::timerCallback()
       << processor.getEngine().getMaxBlockSize() << " ("
       << juce::String (1000.0 * processor.getEngine().getMaxBlockSize() / processor.getEngine().getSampleRate(), 1) << " ms)";
     cpuLabel.setText (s, juce::dontSendNotification);
+    updateStage(); // z. B. "Box an/aus" aendert die Ansicht
 }
 
 void AmpEditor::paint (juce::Graphics& g)
 {
-    g.fillAll (bg);
+    g.fillAll (rm::black);
 
-    auto header = getLocalBounds().removeFromTop (56);
-    g.setColour (juce::Colour (0xff121316));
-    g.fillRect (header);
-    g.setColour (accent);
-    g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-    g.drawText ("GitarrenAmp", header.reduced (16, 0), juce::Justification::centredLeft);
-
-    // Amp-Kopf: Gehaeuse mit Frontplatte
-    auto amp = ampPanel.toFloat();
-    g.setColour (juce::Colour (0xff0e0f11));
-    g.fillRoundedRectangle (amp, 14.0f);
-    auto plate = amp.reduced (14.0f);
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff3a3d43), plate.getX(), plate.getY(),
-                                             juce::Colour (0xff24262a), plate.getX(), plate.getBottom(), false));
-    g.fillRoundedRectangle (plate, 8.0f);
-    g.setColour (accent.withAlpha (0.6f));
-    g.drawRoundedRectangle (plate, 8.0f, 1.5f);
-
-    if (! processor.getEngine().hasAmp())
+    // Kopfzeile: Logo und Titel
     {
-        g.setColour (quiet);
-        g.setFont (juce::FontOptions (14.0f));
-        g.drawText ("Waehle einen eingebauten Amp oder ziehe eine .nam-Datei (Amp) bzw. .wav-Datei (Box) hierher.",
-                    plate.removeFromBottom (24.0f).toNearestInt(), juce::Justification::centred);
+        auto h = headerArea.toFloat();
+        g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1c0d0a), h.getCentreX(), h.getY(), rm::black, h.getCentreX(),
+                                                 h.getBottom(), false));
+        g.fillRect (h);
+        g.setColour (rm::redDark);
+        g.fillRect (h.removeFromBottom (2.0f));
+        g.setColour (rm::goldDark.withAlpha (0.6f));
+        g.fillRect (headerArea.toFloat().removeFromBottom (3.0f).removeFromTop (1.0f));
+
+        auto logoArea = headerArea.toFloat().reduced (10.0f, 4.0f).removeFromLeft ((float) headerArea.getHeight() * 1.3f);
+        if (logo.isValid())
+            g.drawImage (logo, logoArea, juce::RectanglePlacement::centred);
+
+        auto titleArea = headerArea.toFloat().withTrimmedLeft (logoArea.getRight() + 6.0f).withWidth (300.0f);
+        auto t1 = titleArea.removeFromTop (titleArea.getHeight() * 0.62f);
+        g.setFont (rm::fraktur (44.0f));
+        g.setColour (juce::Colours::black);
+        g.drawText ("Gitarren-Amp", t1.translated (2.0f, 2.0f), juce::Justification::bottomLeft);
+        g.setColour (rm::red);
+        g.drawText ("Gitarren-Amp", t1, juce::Justification::bottomLeft);
+        g.setFont (rm::fraktur (20.0f));
+        g.setColour (rm::gold);
+        g.drawText ("Rene Distorsion Modular", titleArea.withTrimmedLeft (3.0f), juce::Justification::topLeft);
     }
 
-    g.setColour (panel);
-    g.fillRect (getLocalBounds().removeFromBottom (56));
+    rm::drawOrnateFrame (g, sidePanel.toFloat(), 12.0f);
+    rm::drawOrnateFrame (g, knobPanel.toFloat(), 16.0f);
+
+    // Fusszeile
+    g.setColour (juce::Colour (0xff120807));
+    g.fillRect (footerArea);
+    g.setColour (rm::redDark);
+    g.fillRect (footerArea.withHeight (2));
 }
 
 void AmpEditor::resized()
 {
     auto r = getLocalBounds();
 
-    auto header = r.removeFromTop (56).reduced (12, 12);
-    header.removeFromLeft (170);
-    audioButton.setBounds (header.removeFromRight (170));
-    header.removeFromRight (8);
-    loadCabButton.setBounds (header.removeFromRight (130));
-    header.removeFromRight (8);
-    loadAmpButton.setBounds (header.removeFromRight (130));
-    header.removeFromRight (16);
-    presetLabel.setBounds (header.removeFromLeft (52));
-    presetBox.setBounds (header.removeFromLeft (juce::jmin (240, header.getWidth())));
+    headerArea = r.removeFromTop (112);
+    {
+        auto h = headerArea.reduced (14, 12);
+        h.removeFromLeft ((int) (headerArea.getHeight() * 1.3f) + 320);
+        auto row1 = h.removeFromTop (h.getHeight() / 2).reduced (0, 4);
+        auto row2 = h.reduced (0, 4);
+        audioButton.setBounds (row1.removeFromRight (160));
+        row1.removeFromRight (8);
+        photoButton.setBounds (row1.removeFromRight (120));
+        row1.removeFromRight (8);
+        loadCabButton.setBounds (row1.removeFromRight (110));
+        row1.removeFromRight (8);
+        loadAmpButton.setBounds (row1.removeFromRight (110));
+        presetBox.setBounds (row2.removeFromRight (juce::jmin (420, row2.getWidth() - 90)));
+        presetLabel.setBounds (row2.removeFromRight (90));
+    }
 
-    auto footer = r.removeFromBottom (56).reduced (12, 8);
-    cpuLabel.setBounds (footer.removeFromRight (290));
-    const int meterW = footer.getWidth() / 2;
-    inMeter.setBounds (footer.removeFromLeft (meterW).reduced (4, 0));
-    outMeter.setBounds (footer.reduced (4, 0));
+    footerArea = r.removeFromBottom (52);
+    {
+        auto f = footerArea.reduced (14, 10);
+        cpuLabel.setBounds (f.removeFromRight (300));
+        cpuLabel.setJustificationType (juce::Justification::centredRight);
+        const int meterW = f.getWidth() / 2;
+        inMeter.setBounds (f.removeFromLeft (meterW).reduced (4, 0));
+        outMeter.setBounds (f.reduced (4, 0));
+    }
 
-    r.reduce (16, 10);
-    statusLabel.setBounds (r.removeFromTop (18));
-    auto names = r.removeFromTop (54);
-    auto left = names.removeFromLeft (names.getWidth() / 2).withTrimmedRight (12);
-    ampSelect.setBounds (left.removeFromTop (28).withWidth (juce::jmin (260, left.getWidth())));
-    ampInfo.setBounds (left);
-    cabSelect.setBounds (names.removeFromTop (28).withWidth (juce::jmin (260, names.getWidth())));
-    cabInfo.setBounds (names);
-
-    auto options = r.removeFromBottom (36);
+    r.reduce (14, 8);
+    auto options = r.removeFromBottom (34);
     gateOn.setBounds (options.removeFromLeft (80));
     cabOn.setBounds (options.removeFromLeft (70));
-    normalize.setBounds (options.removeFromLeft (160));
-    calibrate.setBounds (options.removeFromLeft (160));
+    normalize.setBounds (options.removeFromLeft (170));
+    calibrate.setBounds (options.removeFromLeft (170));
     inputChannel.setBounds (options.removeFromRight (120).reduced (0, 4));
     inputChannelLabel.setBounds (options.removeFromRight (64));
     options.removeFromRight (12);
     interfaceLabel.setBounds (options.removeFromLeft (136));
     interfaceDbu.setBounds (options.reduced (0, 4));
 
-    r.removeFromBottom (8);
-    ampPanel = r;
-
-    auto knobs = r.reduced (30, 26);
-    knobs.removeFromBottom (20);
-    Knob* all[] = { &gain, &gate, &bass, &middle, &treble, &presence, &master };
-    const int w = knobs.getWidth() / 7;
-    for (auto* k : all)
+    r.removeFromBottom (6);
+    knobPanel = r.removeFromBottom (190);
     {
-        auto cell = knobs.removeFromLeft (w).reduced (6, 0);
-        k->label.setBounds (cell.removeFromTop (22));
-        k->slider.setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth(), 120), juce::jmin (cell.getHeight(), 140)));
+        auto knobs = knobPanel.reduced (30, 18);
+        Knob* all[] = { &gain, &gate, &bass, &middle, &treble, &presence, &master };
+        const int w = knobs.getWidth() / 7;
+        for (auto* k : all)
+        {
+            auto cell = knobs.removeFromLeft (w).reduced (6, 0);
+            k->label.setBounds (cell.removeFromTop (30));
+            k->slider.setBounds (cell.withSizeKeepingCentre (juce::jmin (cell.getWidth(), 120), cell.getHeight()));
+        }
+    }
+
+    r.removeFromBottom (8);
+    sidePanel = r.removeFromRight (juce::jlimit (300, 380, r.getWidth() / 3));
+    r.removeFromRight (10);
+    stage.setBounds (r);
+    {
+        auto sp = sidePanel.reduced (20, 16);
+        statusLabel.setBounds (sp.removeFromBottom (36));
+        ampHeading.setBounds (sp.removeFromTop (30));
+        ampSelect.setBounds (sp.removeFromTop (28));
+        sp.removeFromTop (4);
+        const int infoH = juce::jmax (30, (sp.getHeight() - 30 - 28 - 8) / 2);
+        ampInfo.setBounds (sp.removeFromTop (infoH));
+        cabHeading.setBounds (sp.removeFromTop (30));
+        cabSelect.setBounds (sp.removeFromTop (28));
+        sp.removeFromTop (4);
+        cabInfo.setBounds (sp);
     }
 }

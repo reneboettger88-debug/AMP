@@ -50,6 +50,14 @@ public:
     juce::String getAmpInfo() const;
     juce::String getCabName() const;
     juce::String getCabInfo() const;
+    /** Stabile Schluessel der aktuellen Auswahl (z. B. "us-twin", "dsp:Brit Crunch", "user"). */
+    juce::String getAmpKey() const;
+    juce::String getCabKey() const;
+    juce::File getAmpFile() const;
+    juce::File getCabFile() const;
+    /** Zeilen "dateiname.png  =  Anzeigename" fuer die Foto-Anleitung im Bilder-Ordner. */
+    juce::StringArray getPhotoNameList (bool cabs) const;
+    bool isCabEnabled() const noexcept { return pCabOn->load() > 0.5f; }
     juce::String getLastError() const;
 
     /** Werks-Presets: zuerst die mit echten Captures, danach die synthetischen DSP-Presets. */

@@ -133,7 +133,15 @@ Eingang (L/R/Summe) -> Gain + Kalibrierung -> [Pegel IN] -> Gate-Erkennung
 ## Lizenzen
 
 - NeuralAmpModelerCore, AudioDSPTools: MIT
+- Frakturschrift UnifrakturMaguntia: SIL Open Font License (`Factory/LICENSES/OFL-UnifrakturMaguntia.txt`)
 - JUCE 8: AGPLv3 oder kommerzielle Lizenz. Solange dieses Projekt privat oder Open Source (AGPLv3) bleibt, passt das.
 - ASIO SDK: Steinberg-Lizenz (wird nicht mitgeliefert)
 - Mitgelieferte Captures und IRs: MIT, GPL-3.0 und CC0, siehe `Factory/CREDITS.md`. Wer die EXE weitergibt,
   legt `Factory/CREDITS.md` und `Factory/LICENSES/` bei.
+
+## Eigene Amp-Fotos
+
+Die App zeichnet zu jedem Amp und jeder Box eine eigene Ansicht im Stil des Vorbilds (ohne Hersteller-Logos).
+Wer echte Fotos sehen will, legt sie über den Knopf „Bilder-Ordner“ ab
+(`%APPDATA%\GitarrenAmp\Bilder`). Die Dateinamen stehen in der dort erzeugten `LIESMICH.txt`,
+z. B. `us-twin.png` oder `box-4x12-v30.png`. Für eigene Captures: Bild mit gleichem Namen neben die `.nam`-Datei legen.

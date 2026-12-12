@@ -3,9 +3,11 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "PluginProcessor.h"
+#include "ui/AmpArt.h"
 #include "ui/LevelMeter.h"
+#include "ui/RmTheme.h"
 
-/** Phase-1-Oberflaeche: Amp/Box laden, Regler, Pegelanzeigen. */
+/** Oberflaeche im René-Modular-Stil: Logo, Amp-Ansicht je Preset, Regler, Pegelanzeigen. */
 class AmpEditor : public juce::AudioProcessorEditor, public juce::FileDragAndDropTarget, private juce::Timer
 {
 public:
@@ -30,13 +32,19 @@ private:
     void chooseAmp();
     void chooseCab();
     void refreshStatus();
+    void updateStage();
+    void openPhotoFolder();
+    juce::File findPhoto (const juce::String& key, bool isCab) const;
     void timerCallback() override;
 
     AmpProcessor& processor;
-    juce::LookAndFeel_V4 lnf;
+    ga::rm::LookAndFeel lnf;
+    juce::Image logo;
+    ga::art::AmpStage stage;
 
-    juce::TextButton loadAmpButton { "Amp laden ..." }, loadCabButton { "Box laden ..." }, audioButton { "Audio-Einstellungen" };
-    juce::Label ampInfo, cabInfo, statusLabel, cpuLabel, presetLabel;
+    juce::TextButton loadAmpButton { "Amp laden ..." }, loadCabButton { "Box laden ..." }, audioButton { "Audio-Einstellungen" },
+        photoButton { "Bilder-Ordner" };
+    juce::Label ampInfo, cabInfo, statusLabel, cpuLabel, presetLabel, ampHeading, cabHeading;
 
     // Auswahl: Werks-Preset, Amp (eingebaut oder eigenes Capture), Box (eingebaut oder eigene IR)
     juce::ComboBox presetBox, ampSelect, cabSelect;
@@ -58,7 +66,7 @@ private:
     ga::LevelMeterComponent inMeter, outMeter;
 
     std::unique_ptr<juce::FileChooser> chooser;
-    juce::Rectangle<int> ampPanel;
+    juce::Rectangle<int> headerArea, sidePanel, knobPanel, footerArea;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (AmpEditor)
 };

@@ -61,6 +61,15 @@ juce_add_binary_data(GitarrenAmpFactoryData
   SOURCES ${GA_FACTORY_FILES})
 set_target_properties(GitarrenAmpFactoryData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# Oberflaeche: René-Modular-Logo und Frakturschrift (UnifrakturMaguntia, SIL OFL)
+juce_add_binary_data(GitarrenAmpUiData
+  HEADER_NAME UiData.h
+  NAMESPACE UiData
+  SOURCES
+    ${CMAKE_CURRENT_SOURCE_DIR}/Resources/logo.png
+    ${CMAKE_CURRENT_SOURCE_DIR}/Resources/UnifrakturMaguntia.ttf)
+set_target_properties(GitarrenAmpUiData PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # ---------------------------------------------------------------------------
 # Standalone-App
 # ---------------------------------------------------------------------------
@@ -86,6 +95,8 @@ target_sources(GitarrenAmp PRIVATE
   Source/PluginProcessor.cpp
   Source/PluginEditor.cpp
   Source/presets/FactoryResources.cpp
+  Source/ui/RmTheme.cpp
+  Source/ui/AmpArt.cpp
   ${GA_DSP_SOURCES})
 target_include_directories(GitarrenAmp PRIVATE Source)
 
@@ -108,6 +119,7 @@ target_link_libraries(GitarrenAmp
   PRIVATE
     nam_core
     GitarrenAmpFactoryData
+    GitarrenAmpUiData
     juce::juce_audio_utils
     juce::juce_dsp
   PUBLIC

@@ -3,6 +3,7 @@
 #include "FactoryPresets.h"
 #include "dsp/BuiltinCabs.h"
 #include "presets/FactoryContent.h"
+#include "ui/AmpArt.h"
 
 namespace ids
 {
@@ -557,6 +558,35 @@ juce::String AmpProcessor::getCabInfo() const
     const juce::ScopedLock sl (statusLock);
     return (cabFile == juce::File() ? juce::String ("Keine IR geladen: \"Box laden ...\" oder .wav hierher ziehen")
                                     : cabFile.getFileNameWithoutExtension()) + off;
+}
+
+juce::String AmpProcessor::getAmpKey() const { return ampChoiceKey ((int) pAmpType->load()); }
+juce::String AmpProcessor::getCabKey() const { return cabChoiceKey ((int) pCabType->load()); }
+
+juce::StringArray AmpProcessor::getPhotoNameList (bool cabs) const
+{
+    juce::StringArray lines;
+    auto* p = dynamic_cast<juce::AudioParameterChoice*> (params.getParameter (cabs ? ids::cabType : ids::ampType));
+    if (p == nullptr)
+        return lines;
+    for (int i = 1; i < p->choices.size(); ++i)
+    {
+        const auto key = cabs ? cabChoiceKey (i) : ampChoiceKey (i);
+        lines.add ((ga::art::photoBaseName (key, cabs) + ".png").paddedRight (' ', 34) + "= " + p->choices[i]);
+    }
+    return lines;
+}
+
+juce::File AmpProcessor::getAmpFile() const
+{
+    const juce::ScopedLock sl (statusLock);
+    return ampFile;
+}
+
+juce::File AmpProcessor::getCabFile() const
+{
+    const juce::ScopedLock sl (statusLock);
+    return cabFile;
 }
 
 juce::String AmpProcessor::getLastError() const
