@@ -3,6 +3,7 @@
 #include <atomic>
 #include <memory>
 
+#include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_dsp/juce_dsp.h>
 
 #include "NamModel.h"
@@ -109,7 +110,10 @@ public:
     bool hasModel() const noexcept { return modelLoaded.load(); }
 
     // --- Box-IR (Message-Thread) --------------------------------------------
-    void loadImpulseResponse (const juce::File& wav);
+    /** Laedt eine Box-IR (.wav). false, wenn die Datei keine brauchbare IR ist. */
+    bool loadImpulseResponse (const juce::File& wav);
+    bool loadImpulseResponse (const void* wavData, size_t size);
+    bool loadImpulseResponse (std::unique_ptr<juce::InputStream> stream);
     void clearImpulseResponse();
     bool hasImpulseResponse() const noexcept { return irLoaded.load(); }
 

@@ -48,6 +48,18 @@ set(GA_DSP_SOURCES
   Source/dsp/AmpEngine.cpp)
 
 # ---------------------------------------------------------------------------
+# Mitgelieferte Amps und Boxen (werden in die EXE eingebaut)
+# ---------------------------------------------------------------------------
+file(GLOB GA_FACTORY_FILES CONFIGURE_DEPENDS
+  ${CMAKE_CURRENT_SOURCE_DIR}/Factory/Amps/*.nam
+  ${CMAKE_CURRENT_SOURCE_DIR}/Factory/Cabs/*.wav)
+juce_add_binary_data(GitarrenAmpFactoryData
+  HEADER_NAME BinaryData.h
+  NAMESPACE BinaryData
+  SOURCES ${GA_FACTORY_FILES})
+set_target_properties(GitarrenAmpFactoryData PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# ---------------------------------------------------------------------------
 # Standalone-App
 # ---------------------------------------------------------------------------
 set(GA_FORMATS Standalone)
@@ -71,6 +83,7 @@ juce_add_plugin(GitarrenAmp
 target_sources(GitarrenAmp PRIVATE
   Source/PluginProcessor.cpp
   Source/PluginEditor.cpp
+  Source/presets/FactoryResources.cpp
   ${GA_DSP_SOURCES})
 target_include_directories(GitarrenAmp PRIVATE Source)
 
@@ -92,6 +105,7 @@ endif()
 target_link_libraries(GitarrenAmp
   PRIVATE
     nam_core
+    GitarrenAmpFactoryData
     juce::juce_audio_utils
     juce::juce_dsp
   PUBLIC
@@ -104,12 +118,13 @@ target_link_libraries(GitarrenAmp
 # ---------------------------------------------------------------------------
 if(GA_BUILD_TESTS)
   juce_add_console_app(EngineTest PRODUCT_NAME "EngineTest")
-  target_sources(EngineTest PRIVATE tests/EngineTest.cpp ${GA_DSP_SOURCES})
+  target_sources(EngineTest PRIVATE tests/EngineTest.cpp tests/FactoryResourcesDisk.cpp ${GA_DSP_SOURCES})
   target_include_directories(EngineTest PRIVATE Source)
   target_compile_definitions(EngineTest PRIVATE
     JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
     GA_NAM_EXAMPLES="${NAM_DIR}/example_models"
-    GA_NAM_AUDIO="${NAM_DIR}/example_audio")
+    GA_NAM_AUDIO="${NAM_DIR}/example_audio"
+    GA_FACTORY_DIR="${CMAKE_CURRENT_SOURCE_DIR}/Factory")
   target_link_libraries(EngineTest PRIVATE
     nam_core juce::juce_dsp juce::juce_audio_formats
     juce::juce_recommended_config_flags juce::juce_recommended_warning_flags)

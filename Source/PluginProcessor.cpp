@@ -27,7 +27,7 @@ juce::AudioProcessorValueTreeState::ParameterLayout AmpProcessor::createLayout()
     l.add (db (ids::middle, "Middle", -12.0f, 12.0f, 0.0f));
     l.add (db (ids::treble, "Treble", -12.0f, 12.0f, 0.0f));
     l.add (db (ids::presence, "Presence", -12.0f, 12.0f, 0.0f));
-    l.add (db (ids::master, "Master", -40.0f, 12.0f, 0.0f));
+    l.add (db (ids::master, "Master", -40.0f, 24.0f, 0.0f));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { ids::cabOn, 1 }, "Box an", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { ids::normalize, 1 }, "Lautheit angleichen", true));
     l.add (std::make_unique<AudioParameterBool> (ParameterID { ids::calibrate, 1 }, "Eingang kalibrieren", false));
@@ -200,9 +200,13 @@ void AmpProcessor::loadCabImpulse (const juce::File& file)
         const juce::ScopedLock sl (statusLock);
         lastError = "Box-IR nicht gefunden: " + file.getFullPathName();
     }
+    else if (! engine.loadImpulseResponse (file))
+    {
+        const juce::ScopedLock sl (statusLock);
+        lastError = "Keine gueltige Box-IR (.wav): " + file.getFileName();
+    }
     else
     {
-        engine.loadImpulseResponse (file);
         const juce::ScopedLock sl (statusLock);
         cabFile = file;
         lastError.clear();

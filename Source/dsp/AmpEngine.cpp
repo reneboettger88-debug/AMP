@@ -183,11 +183,61 @@ std::unique_ptr<NamModel> AmpEngine::swapModel (std::unique_ptr<NamModel> newMod
     return newModel; // das alte Modell; wird vom Aufrufer ausserhalb des Audio-Threads freigegeben
 }
 
-void AmpEngine::loadImpulseResponse (const juce::File& wav)
+namespace
 {
-    cab.loadImpulseResponse (wav, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::yes, 0,
-                             juce::dsp::Convolution::Normalise::yes);
+/** Liest eine IR, macht sie mono und skaliert sie auf Energie 1.
+    So bleibt die Lautstaerke beim Wechsel der Box ungefaehr gleich (JUCEs eigene
+    Normalisierung macht kurze IRs sehr leise). */
+bool readImpulse (std::unique_ptr<juce::AudioFormatReader> reader, juce::AudioBuffer<float>& ir, double& rate)
+{
+    if (reader == nullptr || reader->lengthInSamples <= 0)
+        return false;
+
+    const int len = (int) std::min<long long> (reader->lengthInSamples, (long long) (reader->sampleRate * 2.0)); // max. 2 s
+    juce::AudioBuffer<float> raw ((int) reader->numChannels, len);
+    reader->read (&raw, 0, len, 0, true, true);
+    rate = reader->sampleRate;
+
+    ir.setSize (1, len);
+    ir.clear();
+    for (int ch = 0; ch < raw.getNumChannels(); ++ch)
+        ir.addFrom (0, 0, raw, ch, 0, len, 1.0f / (float) raw.getNumChannels());
+
+    double energy = 0.0;
+    for (int i = 0; i < len; ++i)
+        energy += (double) ir.getSample (0, i) * ir.getSample (0, i);
+    if (energy <= 1.0e-12)
+        return false;
+
+    ir.applyGain ((float) (1.0 / std::sqrt (energy)));
+    return true;
+}
+} // namespace
+
+bool AmpEngine::loadImpulseResponse (std::unique_ptr<juce::InputStream> stream)
+{
+    juce::WavAudioFormat wav;
+    std::unique_ptr<juce::AudioFormatReader> reader (wav.createReaderFor (stream.release(), true));
+
+    juce::AudioBuffer<float> ir;
+    double rate = 48000.0;
+    if (! readImpulse (std::move (reader), ir, rate))
+        return false;
+
+    cab.loadImpulseResponse (std::move (ir), rate, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::yes,
+                             juce::dsp::Convolution::Normalise::no);
     irLoaded = true;
+    return true;
+}
+
+bool AmpEngine::loadImpulseResponse (const juce::File& wavFile)
+{
+    return loadImpulseResponse (std::unique_ptr<juce::InputStream> (wavFile.createInputStream()));
+}
+
+bool AmpEngine::loadImpulseResponse (const void* wavData, size_t size)
+{
+    return loadImpulseResponse (std::make_unique<juce::MemoryInputStream> (wavData, size, false));
 }
 
 void AmpEngine::clearImpulseResponse()
