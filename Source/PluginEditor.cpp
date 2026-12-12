@@ -1,5 +1,4 @@
 #include "PluginEditor.h"
-#include "FactoryPresets.h"
 
 #if JucePlugin_Build_Standalone
  #include <juce_audio_utils/juce_audio_utils.h>
@@ -60,8 +59,13 @@ AmpEditor::AmpEditor (AmpProcessor& p)
     presetLabel.setText ("Preset:", juce::dontSendNotification);
     presetLabel.setColour (juce::Label::textColourId, quiet);
     addAndMakeVisible (presetLabel);
-    for (int i = 0; i < ga::numFactoryPresets; ++i)
-        presetBox.addItem (ga::factoryPresets[i].name, i + 1);
+    presetBox.addSectionHeading ("Echte Amps (NAM-Captures)");
+    for (int i = 0; i < processor.getNumFactoryPresets(); ++i)
+    {
+        if (i == AmpProcessor::getFirstDspPresetIndex())
+            presetBox.addSectionHeading ("Synthetisch (DSP)");
+        presetBox.addItem (processor.getFactoryPresetName (i), i + 1);
+    }
     presetBox.setTextWhenNothingSelected ("Werks-Preset waehlen ...");
     presetBox.onChange = [this]
     {

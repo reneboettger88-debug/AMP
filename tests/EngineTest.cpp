@@ -10,6 +10,7 @@
 
 #include "dsp/AmpEngine.h"
 #include "dsp/BuiltinCabs.h"
+#include "presets/FactoryContent.h"
 
 namespace
 {
@@ -85,9 +86,119 @@ juce::File writeTestIr()
     w->writeFromAudioSampleBuffer (ir, 0, ir.getNumSamples());
     return file;
 }
+
+/** Rendert ein Factory-Preset wie die App es tut und liefert den Ausgang. */
+std::vector<float> renderPreset (const ga::factory::Preset& p, const std::vector<float>& guitar, bool& ok, juce::String& err)
+{
+    using namespace ga::factory;
+    ok = false;
+    const auto* amp = findAmp (p.amp);
+    if (amp == nullptr) { err = "Amp-ID unbekannt"; return {}; }
+
+    int size = 0;
+    const char* data = getResource (amp->resource, size);
+    if (data == nullptr) { err = juce::String ("Amp-Datei fehlt: ") + amp->resource; return {}; }
+
+    std::string e;
+    auto model = ga::NamModel::loadFromMemory (data, (size_t) size, amp->name, e);
+    if (model == nullptr) { err = "Amp laedt nicht: " + juce::String (e); return {}; }
+
+    ga::AmpEngine engine;
+    engine.prepare (48000.0, 128);
+    engine.prepareModel (*model);
+    engine.swapModel (std::move (model));
+    engine.setInputGainDb (p.gain);
+    engine.setGate (true, p.gate);
+    engine.setTone (p.bass, p.middle, p.treble, p.presence);
+    engine.setMasterDb (p.master);
+    engine.setNormalizeOutput (true);
+
+    if (juce::String (p.cab).isNotEmpty())
+    {
+        const auto* cab = findCab (p.cab);
+        if (cab == nullptr) { err = "Box-ID unbekannt"; return {}; }
+        int cs = 0;
+        const char* cd = getResource (cab->resource, cs);
+        if (cd == nullptr) { err = juce::String ("Box-Datei fehlt: ") + cab->resource; return {}; }
+        engine.loadImpulseResponse (cd, (size_t) cs);
+        std::vector<float> silence (128, 0.0f), tmp (128);
+        for (int i = 0; i < 40; ++i) { engine.process (silence.data(), tmp.data(), 128); juce::Thread::sleep (5); }
+        engine.reset();
+    }
+    else
+        engine.setCabEnabled (false);
+
+    double rtf = 0;
+    auto out = render (engine, guitar, 128, rtf, 48000.0);
+    ok = allFinite (out);
+    return out;
+}
+
+/** Anteil der Energie ueber 5 kHz: hoch = Capture ohne Box, niedrig = Box steckt schon drin. */
+float highShare (const std::vector<float>& x)
+{
+    juce::dsp::IIR::Filter<float> hp;
+    hp.coefficients = juce::dsp::IIR::Coefficients<float>::makeHighPass (48000.0, 5000.0f);
+    double hi = 0, all = 0;
+    for (auto v : x)
+    {
+        const float h = hp.processSample (v);
+        hi += (double) h * h;
+        all += (double) v * v;
+    }
+    return all > 0 ? (float) (hi / all) : 0.0f;
+}
+
+int measureFactory (const std::vector<float>& guitar)
+{
+    using namespace ga::factory;
+    std::printf ("Amps ohne Box (Anteil > 5 kHz, Ausgang mit Lautheitsangleichung)\n");
+    for (auto& a : amps)
+    {
+        int size = 0;
+        const char* data = getResource (a.resource, size);
+        std::string e;
+        auto m = data ? ga::NamModel::loadFromMemory (data, (size_t) size, a.name, e) : nullptr;
+        if (m == nullptr) { std::printf ("  %-22s FEHLER %s\n", a.name, e.c_str()); continue; }
+        const bool loud = m->hasLoudness();
+        ga::AmpEngine engine;
+        engine.setGate (false, -70.0f);
+        engine.prepare (48000.0, 128);
+        engine.prepareModel (*m);
+        engine.swapModel (std::move (m));
+        engine.setCabEnabled (false);
+        double rtf = 0;
+        auto out = render (engine, guitar, 128, rtf, 48000.0);
+        engine.setCabEnabled (true);
+        int vs = 0;
+        const char* vd = getResource ("4x12-V30.wav", vs);
+        engine.loadImpulseResponse (vd, (size_t) vs);
+        { std::vector<float> z (128, 0.0f), t (128); for (int i = 0; i < 40; ++i) { engine.process (z.data(), t.data(), 128); juce::Thread::sleep (5); } }
+        engine.reset();
+        auto withCab = render (engine, guitar, 128, rtf, 48000.0);
+        std::printf ("  %-22s HF %5.1f %% (mit V30 %4.1f %%)  %6.1f dB RMS, mit Box %6.1f dB  Lautheit %s\n", a.name, 100.0f * highShare (out),
+                     100.0f * highShare (withCab), juce::Decibels::gainToDecibels (rmsOf (out, out.size() / 4)),
+                     juce::Decibels::gainToDecibels (rmsOf (withCab, withCab.size() / 4)), loud ? "ja" : "nein");
+        if (false) std::printf ("%f", rtf);
+        continue;
+        std::printf ("  %-22s HF %5.1f %%  %6.1f dB RMS  Lautheit %s  %5.1fx Echtzeit\n", a.name, 100.0f * highShare (out),
+                     juce::Decibels::gainToDecibels (rmsOf (out, out.size() / 4)), loud ? "ja  " : "nein", rtf);
+    }
+    std::printf ("\nPresets (Ausgang dB RMS, Ziel etwa -20 dB)\n");
+    for (auto& p : presets)
+    {
+        bool ok = false;
+        juce::String err;
+        auto out = renderPreset (p, guitar, ok, err);
+        std::printf ("  %-18s %s %6.1f dB  Spitze %6.1f dB\n", p.name, ok ? "  " : err.toRawUTF8(),
+                     juce::Decibels::gainToDecibels (rmsOf (out, out.size() / 4)),
+                     juce::Decibels::gainToDecibels (out.empty() ? 0.0f : juce::FloatVectorOperations::findMaximum (out.data(), (int) out.size())));
+    }
+    return 0;
+}
 } // namespace
 
-int main()
+int main (int argc, char** argv)
 {
     std::setvbuf (stdout, nullptr, _IONBF, 0);
     std::printf ("GitarrenAmp Engine-Test\n");
@@ -95,6 +206,20 @@ int main()
     check (! guitar.empty(), "Gitarrenaufnahme geladen (" + juce::String ((int) guitar.size()) + " Samples)");
     if (guitar.empty())
         return 1;
+
+    if (argc > 1 && juce::String (argv[1]) == "--measure")
+        return measureFactory (guitar);
+
+    // --- Mitgelieferte Presets ------------------------------------------------
+    std::printf ("\nMitgelieferte Presets\n");
+    for (auto& p : ga::factory::presets)
+    {
+        bool ok = false;
+        juce::String err;
+        auto out = renderPreset (p, guitar, ok, err);
+        const float db = juce::Decibels::gainToDecibels (rmsOf (out, out.size() / 4));
+        check (ok && db > -30.0f && db < -10.0f, juce::String (p.name) + ": " + (ok ? juce::String (db, 1) + " dB RMS" : err));
+    }
 
     const juce::String models[] = { "A2.nam", "wavenet_a1_standard.nam", "lstm.nam", "slimmable_wavenet.nam" };
     const double rates[] = { 48000.0, 44100.0 };

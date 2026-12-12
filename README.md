@@ -20,28 +20,42 @@ Stand: **Phase 1, Audio-Grundgerüst** (siehe Plan-Dokument im Projekt).
 - Samplerate-Umrechnung, wenn das Gerät nicht mit der Rate des Captures läuft (z. B. 44,1 statt 48 kHz)
 - Letzter Amp, Box und alle Regler werden beim Beenden gespeichert
 
-## Eingebaute Amps, Boxen und Werks-Presets
+## Mitgelieferte Amps, Boxen und Werks-Presets
 
-Ohne eigene Dateien sofort spielbar. Es sind eigene DSP-Modelle (mehrstufige Röhrenkennlinie mit 4-fach
-Oversampling) und aus Filterketten erzeugte Box-IRs, angelehnt an bekannte Verstärker-Familien.
-Es sind keine Captures echter Geräte; für den echten Klang eines bestimmten Amps weiter `.nam`-Captures laden.
+Ohne eigene Dateien sofort spielbar. Die Auswahl hat zwei Gruppen:
 
-| Amp | Charakter | Standard-Box |
+**Echte Amps (NAM-Captures)** – frei lizenzierte Aufnahmen echter Verstärker (MIT/GPL-3.0, ohne Login
+herunterladbar), dazu 7 Box-IRs von Jester Dyne (CC0). Sie liegen in `Factory/` und werden in die EXE eingebettet.
+
+| Amp | Vorbild | Stil |
 |---|---|---|
-| US Clean | glasklar, viel Headroom, ausgehöhlte Mitten | 1x12 Open Back |
-| Tweed Breakup | warm, mittig, bricht früh auf | 2x10 Open Back (Tweed) |
-| Brit Chime | glockig, Class-A-Kompression | 2x12 Open Back (Alnico) |
-| Brit Crunch | klassischer Rock-Crunch, Mittenbuckel | 4x12 Closed (Vintage) |
-| Brit Hi-Gain | Hardrock-Lead, stramme Bässe | 4x12 Closed (Vintage) |
-| US Hi-Gain | modernes Metal, tiefe Bässe, Mitten raus | 4x12 Closed (Modern) |
+| US Twin Clean | Fender Twin Reverb | Clean |
+| 5152 Clean | Peavey 5150 II | Clean |
+| SLO Clean / SLO Lead | Soldano SLO-100 | Clean / Lead |
+| Brit AC15 Top Boost | Vox AC15 | Crunch |
+| Texas Flood Blues | Sebago Texas Flood (Dumble-Art) | Crunch |
+| Mini Cat Crunch | Bad Cat Mini Cat | Crunch |
+| JMP 2203 Crunch / Lead | Marshall JMP 2203 | Crunch / Lead |
+| JCM2000 Crunch / Lead | Marshall JCM2000 | Crunch / Lead |
+| OD120 Crunch | Orange OD120 | Crunch |
+| Mark IV Lead | Mesa/Boogie Mark IV | Lead |
+| 5150 Boosted | Peavey 5150 | High Gain |
+| Herbert High Gain | Diezel Herbert | High Gain |
 
-Werks-Presets (Amp + Box + Regler): Clean Glas, Funk Clean, Blues Breakup, Chime Pop, Classic Rock,
-Hardrock Lead, Modern Metal, Djent Tight.
+Boxen: 1x12 Black Panel, 2x12 Black Panel, 1x12 AC15, 2x12 Alnico, 4x12 Classic, 4x12 Greenback 1960AX, 4x12 Vintage 30.
 
-Die Amp- und Box-Auswahl hat jeweils den Eintrag „Eigenes Capture (.nam)“ bzw. „Eigene IR (.wav)“.
-Laden per Knopf oder Drag & Drop schaltet automatisch darauf um. Alle eingebauten Amps sind auf etwa -18 dB
-Lautheit abgeglichen, damit beim Umschalten nichts springt.
-Code: `Source/dsp/BuiltinAmp.*`, `Source/dsp/BuiltinCabs.*`, `Source/FactoryPresets.h`.
+16 Werks-Presets: US Clean, Jazz Clean, Modern Clean, Boutique Clean, Brit Chime, Texas Blues, Boutique Crunch,
+Plexi Crunch, JCM Crunch, Orange Crunch, Plexi Lead, JCM Lead, SLO Lead, Mark IV Lead, 5150 Rhythm, Herbert Modern.
+Alle sind auf etwa -18 dB RMS eingepegelt (`EngineTest --measure`). Bei JCM2000, AC15 und Mark IV steckt die Box
+schon im Capture, dort ist „Box“ im Preset aus.
+
+**Synthetisch (DSP)** – eigene Röhren-Modelle mit berechneten Boxen (keine Captures):
+US Clean, Tweed Breakup, Brit Chime, Brit Crunch, Brit Hi-Gain, US Hi-Gain, dazu 8 Presets
+(Clean Glas, Funk Clean, Blues Breakup, Chime Pop, Classic Rock, Hardrock Lead, Modern Metal, Djent Tight).
+
+Die Auswahl hat außerdem „Eigenes Capture (.nam)“ bzw. „Eigene IR (.wav)“. Laden per Knopf oder Drag & Drop
+schaltet automatisch darauf um. Herkunft und Lizenzen: `Factory/CREDITS.md`, `Factory/LICENSES/`.
+Code: `Source/presets/FactoryContent.h`, `Source/dsp/BuiltinAmp.*`, `Source/dsp/BuiltinCabs.*`, `Source/FactoryPresets.h`.
 
 Noch nicht drin (kommt in Phase 2 bis 4): TONE3000-Login und Amp-Bibliothek, Stimmgerät, Presets und Slots A–D,
 Effekte, Amp-Grafiken.
@@ -121,3 +135,5 @@ Eingang (L/R/Summe) -> Gain + Kalibrierung -> [Pegel IN] -> Gate-Erkennung
 - NeuralAmpModelerCore, AudioDSPTools: MIT
 - JUCE 8: AGPLv3 oder kommerzielle Lizenz. Solange dieses Projekt privat oder Open Source (AGPLv3) bleibt, passt das.
 - ASIO SDK: Steinberg-Lizenz (wird nicht mitgeliefert)
+- Mitgelieferte Captures und IRs: MIT, GPL-3.0 und CC0, siehe `Factory/CREDITS.md`. Wer die EXE weitergibt,
+  legt `Factory/CREDITS.md` und `Factory/LICENSES/` bei.

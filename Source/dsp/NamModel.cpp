@@ -13,39 +13,65 @@ namespace ga
 {
 NamModel::~NamModel() = default;
 
+std::unique_ptr<NamModel> NamModel::finishLoad (std::unique_ptr<NamModel> m, std::string& error)
+{
+    if (m->model == nullptr)
+    {
+        error = "Modell konnte nicht gelesen werden.";
+        return nullptr;
+    }
+
+    if (m->model->NumInputChannels() != 1 || m->model->NumOutputChannels() != 1)
+    {
+        error = "Nur Mono-Modelle (1 Ein-, 1 Ausgang) werden unterstuetzt.";
+        return nullptr;
+    }
+
+    const auto expected = m->model->GetExpectedSampleRate();
+    m->modelSampleRate = expected > 0.0 ? expected : 48000.0;
+
+    m->inputLevelKnown = m->model->HasInputLevel();
+    if (m->inputLevelKnown)
+        m->inputLevelDbu = m->model->GetInputLevel();
+
+    m->loudnessKnown = m->model->HasLoudness();
+    if (m->loudnessKnown)
+        m->loudnessDb = m->model->GetLoudness();
+
+    return m;
+}
+
 std::unique_ptr<NamModel> NamModel::load (const std::string& path, std::string& error)
 {
     try
     {
         std::unique_ptr<NamModel> m (new NamModel());
         m->model = nam::get_dsp (std::filesystem::u8path (path));
-
-        if (m->model == nullptr)
-        {
-            error = "Modell konnte nicht gelesen werden.";
-            return nullptr;
-        }
-
-        if (m->model->NumInputChannels() != 1 || m->model->NumOutputChannels() != 1)
-        {
-            error = "Nur Mono-Modelle (1 Ein-, 1 Ausgang) werden unterstuetzt.";
-            return nullptr;
-        }
-
-        const auto expected = m->model->GetExpectedSampleRate();
-        m->modelSampleRate = expected > 0.0 ? expected : 48000.0;
-
-        m->inputLevelKnown = m->model->HasInputLevel();
-        if (m->inputLevelKnown)
-            m->inputLevelDbu = m->model->GetInputLevel();
-
-        m->loudnessKnown = m->model->HasLoudness();
-        if (m->loudnessKnown)
-            m->loudnessDb = m->model->GetLoudness();
-
         const auto stem = std::filesystem::u8path (path).stem().u8string();
         m->name.assign (stem.begin(), stem.end());
-        return m;
+        return finishLoad (std::move (m), error);
+    }
+    catch (const std::exception& e)
+    {
+        error = e.what();
+    }
+    catch (...)
+    {
+        error = "Unbekannter Fehler beim Laden.";
+    }
+    return nullptr;
+}
+
+std::unique_ptr<NamModel> NamModel::loadFromMemory (const char* data, size_t size, const std::string& name,
+                                                    std::string& error)
+{
+    try
+    {
+        std::unique_ptr<NamModel> m (new NamModel());
+        const auto json = nlohmann::json::parse (data, data + size);
+        m->model = nam::get_dsp (json);
+        m->name = name;
+        return finishLoad (std::move (m), error);
     }
     catch (const std::exception& e)
     {

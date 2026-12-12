@@ -24,6 +24,10 @@ public:
     /** Laedt eine .nam-Datei. Gibt nullptr zurueck und fuellt error, wenn das nicht klappt. */
     static std::unique_ptr<NamModel> load (const std::string& path, std::string& error);
 
+    /** Laedt ein .nam aus dem Speicher (z. B. aus den eingebauten Factory-Daten). */
+    static std::unique_ptr<NamModel> loadFromMemory (const char* data, size_t size, const std::string& name,
+                                                     std::string& error);
+
     /** Bereitet das Modell auf die Geraete-Samplerate vor (nicht echtzeitsicher). */
     void prepare (double deviceSampleRate, int maxBlockSize);
 
@@ -42,6 +46,7 @@ public:
 
 private:
     NamModel() = default;
+    static std::unique_ptr<NamModel> finishLoad (std::unique_ptr<NamModel> m, std::string& error);
     void runModel (float** in, float** out, int n) noexcept;
 
     using Resampler = dsp::ResamplingContainer<float, 1, 12>;

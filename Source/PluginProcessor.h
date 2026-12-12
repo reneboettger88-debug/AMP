@@ -52,6 +52,11 @@ public:
     juce::String getCabInfo() const;
     juce::String getLastError() const;
 
+    /** Werks-Presets: zuerst die mit echten Captures, danach die synthetischen DSP-Presets. */
+    int getNumFactoryPresets() const noexcept;
+    juce::String getFactoryPresetName (int index) const;
+    /** Index des ersten synthetischen Presets (fuer die Gruppierung in der Auswahl). */
+    static int getFirstDspPresetIndex() noexcept;
     /** Setzt Amp, Box und Regler auf ein Werks-Preset (Message-Thread). */
     void applyFactoryPreset (int index);
 
@@ -65,7 +70,9 @@ public:
     static juce::AudioProcessorValueTreeState::ParameterLayout createLayout();
 
 private:
-    void installModel (std::unique_ptr<ga::NamModel> m, juce::File file, juce::String error);
+    void installModel (std::unique_ptr<ga::NamModel> m, int choice, juce::File file, juce::String error);
+    void loadFactoryAmp (int choice);
+    void startModelLoad (int choice, const juce::File& file, const char* data, size_t size, juce::String name);
     void applyParameters() noexcept;
     void setParam (const juce::String& id, float plainValue);
 
@@ -95,7 +102,8 @@ private:
     std::atomic<float>* pAmpType = nullptr;
     std::atomic<float>* pCabType = nullptr;
     int loadedCab = -1; // -1 keine, 0 eigene .wav, 1..N eingebaute Box (nur Message-Thread)
-    bool ampLoadPending = false; // nur Message-Thread
+    int modelChoice = -1;   // welche ampType-Auswahl das geladene NAM-Modell ist (-1 keins), nur Message-Thread
+    int pendingChoice = -1; // gerade ladende Auswahl, nur Message-Thread
 
     mutable juce::CriticalSection statusLock;
     juce::File ampFile, cabFile;
