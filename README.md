@@ -99,6 +99,19 @@ die dabei entstehende kleine Verzögerung an die DAW (Latenzausgleich).
 
 Getestet mit [pluginval](https://github.com/Tracktion/pluginval) auf Strenge 10 (bestanden).
 
+### Installationsprogramm (Setup.exe)
+
+Mit [Inno Setup 6](https://jrsoftware.org/isinfo.php) (kostenlos, z. B. `winget install JRSoftware.InnoSetup`)
+nach dem Release-Build von App und VST3:
+
+```powershell
+& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" installer\GitarrenAmp.iss
+```
+
+Ergebnis: `dist\GitarrenAmp-Setup-0.1.0.exe`. Das Setup fragt nach App und/oder VST3, installiert die App
+nach `Programme\Rene Modular\GitarrenAmp` (Startmenü, optional Desktop) und das Plugin nach
+`Gemeinsame Dateien\VST3`. Deinstallation über die Windows-Einstellungen entfernt beides.
+
 Test der Audio-Engine ohne Audiogerät:
 
 ```powershell

@@ -81,6 +81,7 @@ endif()
 juce_add_plugin(GitarrenAmp
   PRODUCT_NAME "GitarrenAmp"
   COMPANY_NAME "Rene Modular"
+  ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/icon.png"
   BUNDLE_ID "de.renemodular.gitarrenamp"
   PLUGIN_MANUFACTURER_CODE Rmod
   PLUGIN_CODE GAmp

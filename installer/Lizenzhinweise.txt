@@ -1,0 +1,23 @@
+﻿GitarrenAmp – Rene Modular
+===========================
+
+Gitarrenverstärker-Simulation als eigenständige App und als VST3-Plugin.
+
+Mitgelieferte Klänge
+- 15 Amp-Captures (Neural Amp Modeler): pelennor2170/NAM_models (GPL-3.0)
+  und guitarlum/VoLum (MIT).
+- 7 Box-Impulsantworten von Jester Dyne (CC0).
+- Frakturschrift UnifrakturMaguntia (SIL Open Font License).
+Einzelheiten: CREDITS.md und der Ordner LICENSES im Installationsverzeichnis.
+
+Verwendete Software
+- JUCE 8 (AGPLv3), NeuralAmpModelerCore und AudioDSPTools (MIT).
+
+Markennamen (Fender, Marshall, Vox, Mesa/Boogie, Peavey, Soldano, Orange,
+Diezel, Bad Cat) gehören ihren Inhabern und beschreiben nur das Vorbild der
+Aufnahme. Die Amp-Ansichten sind eigene Zeichnungen ohne Hersteller-Logos.
+
+Installation
+- App: Programme\Rene Modular\GitarrenAmp
+- VST3: Gemeinsame Dateien\VST3\GitarrenAmp.vst3 – danach in der DAW die
+  Plugins neu suchen lassen.
