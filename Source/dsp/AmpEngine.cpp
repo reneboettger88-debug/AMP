@@ -128,7 +128,10 @@ void AmpEngine::prepare (double newSampleRate, int maxBlockSize)
 
     gate.prepare (sampleRate);
     tone.prepare (sampleRate);
-    cab.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
+    {
+        const juce::SpinLock::ScopedLockType cabGuard (cabLock);
+        cab.prepare ({ sampleRate, (juce::uint32) maxBlock, 1 });
+    }
     builtin.prepare (sampleRate, maxBlock);
 
     inGain.reset (sampleRate, 0.02);
@@ -139,11 +142,15 @@ void AmpEngine::prepare (double newSampleRate, int maxBlockSize)
     const juce::SpinLock::ScopedLockType lock (modelLock);
     if (model != nullptr)
         model->prepare (sampleRate, maxBlock);
+    modelLatency = model != nullptr ? model->getLatencySamples() : 0;
 }
 
 void AmpEngine::reset() noexcept
 {
-    cab.reset();
+    {
+        const juce::SpinLock::ScopedLockType cabGuard (cabLock);
+        cab.reset();
+    }
     builtin.reset();
     tone.prepare (sampleRate);
     gate.prepare (sampleRate);
@@ -182,6 +189,7 @@ std::unique_ptr<NamModel> AmpEngine::swapModel (std::unique_ptr<NamModel> newMod
         modelHasInputLevel = hasIn;
         modelHasLoudness = hasLoud;
         modelLoaded = loaded;
+        modelLatency = model != nullptr ? model->getLatencySamples() : 0;
     }
     return newModel; // das alte Modell; wird vom Aufrufer ausserhalb des Audio-Threads freigegeben
 }
@@ -227,6 +235,7 @@ bool AmpEngine::loadImpulseResponse (std::unique_ptr<juce::InputStream> stream)
     if (! readImpulse (std::move (reader), ir, rate))
         return false;
 
+    const juce::SpinLock::ScopedLockType cabGuard (cabLock); // siehe cabLock in AmpEngine.h
     cab.loadImpulseResponse (std::move (ir), rate, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::yes,
                              juce::dsp::Convolution::Normalise::no);
     irLoaded = true;
@@ -245,6 +254,7 @@ bool AmpEngine::loadImpulseResponse (const void* wavData, size_t size)
 
 void AmpEngine::loadImpulseResponse (juce::AudioBuffer<float>&& ir, double irSampleRate)
 {
+    const juce::SpinLock::ScopedLockType cabGuard (cabLock);
     cab.loadImpulseResponse (std::move (ir), irSampleRate, juce::dsp::Convolution::Stereo::no, juce::dsp::Convolution::Trim::no,
                              juce::dsp::Convolution::Normalise::yes);
     irLoaded = true;
@@ -300,6 +310,7 @@ void AmpEngine::processChunk (const float* in, float* out, int n) noexcept
     {
         float* chans[1] = { x };
         juce::dsp::AudioBlock<float> block (chans, 1, (size_t) n);
+        const juce::SpinLock::ScopedLockType cabGuard (cabLock); // haelt nur so lange wie ein IR-Wechsel eingereiht wird
         cab.process (juce::dsp::ProcessContextReplacing<float> (block));
     }
 

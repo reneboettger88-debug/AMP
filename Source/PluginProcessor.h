@@ -82,6 +82,7 @@ private:
     void loadFactoryAmp (int choice);
     void startModelLoad (int choice, const juce::File& file, const char* data, size_t size, juce::String name);
     void applyParameters() noexcept;
+    void updateLatency();
     void setParam (const juce::String& id, float plainValue);
 
     // Boxwahl: Parameter kann aus jedem Thread kommen, die IR wird auf dem Message-Thread erzeugt.
@@ -112,6 +113,7 @@ private:
     int loadedCab = -1; // -1 keine, 0 eigene .wav, 1..N eingebaute Box (nur Message-Thread)
     int modelChoice = -1;   // welche ampType-Auswahl das geladene NAM-Modell ist (-1 keins), nur Message-Thread
     int pendingChoice = -1; // gerade ladende Auswahl, nur Message-Thread
+    std::atomic<bool> reloadRequested { false };
 
     mutable juce::CriticalSection statusLock;
     juce::File ampFile, cabFile;

@@ -79,6 +79,26 @@ Beim ersten Mal lädt CMake JUCE 8.0.6 und NeuralAmpModelerCore herunter (einige
 Die fertige App liegt danach in
 `build\GitarrenAmp_artefacts\Release\Standalone\GitarrenAmp.exe`.
 
+### VST3-Plugin
+
+Das gleiche Projekt baut auch ein VST3-Plugin (gleicher Klang, gleiche Oberfläche, gleiche Presets):
+
+```powershell
+cmake --build build --config Release --target GitarrenAmp_VST3
+```
+
+Ergebnis: der Ordner `build\GitarrenAmp_artefacts\Release\VST3\GitarrenAmp.vst3`.
+Zum Installieren den ganzen Ordner `GitarrenAmp.vst3` nach `C:\Program Files\Common Files\VST3\` kopieren
+(Administratorrechte nötig) und in der DAW die Plugins neu scannen. Das Plugin erscheint unter
+„Rene Modular → GitarrenAmp“ in der Kategorie Fx/Distortion. In der DAW auf eine Mono- oder Stereo-Spur
+mit der Gitarre legen; Audio-Einstellungen und ASIO regelt dann die DAW.
+Wer nur die App will: `-DGA_BUILD_VST3=OFF` beim Konfigurieren.
+
+Läuft die DAW mit einer anderen Samplerate als ein Capture (meist 48 kHz), rechnet das Plugin um und meldet
+die dabei entstehende kleine Verzögerung an die DAW (Latenzausgleich).
+
+Getestet mit [pluginval](https://github.com/Tracktion/pluginval) auf Strenge 10 (bestanden).
+
 Test der Audio-Engine ohne Audiogerät:
 
 ```powershell

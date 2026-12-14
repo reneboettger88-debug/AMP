@@ -5,7 +5,7 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 option(GA_BUILD_TESTS "Offline-Tests der Audio-Engine bauen" ON)
-option(GA_BUILD_VST3 "Zusaetzlich ein VST3-Plugin bauen" OFF)
+option(GA_BUILD_VST3 "Zusaetzlich ein VST3-Plugin bauen" ON)
 set(ASIO_SDK_DIR "" CACHE PATH "Pfad zum Steinberg ASIO SDK (Ordner mit common/iasiodrv.h). Leer = ohne ASIO")
 
 # ---------------------------------------------------------------------------
@@ -71,7 +71,7 @@ juce_add_binary_data(GitarrenAmpUiData
 set_target_properties(GitarrenAmpUiData PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 # ---------------------------------------------------------------------------
-# Standalone-App
+# Standalone-App und VST3-Plugin
 # ---------------------------------------------------------------------------
 set(GA_FORMATS Standalone)
 if(GA_BUILD_VST3)
@@ -89,6 +89,8 @@ juce_add_plugin(GitarrenAmp
   NEEDS_MIDI_OUTPUT FALSE
   MICROPHONE_PERMISSION_ENABLED TRUE
   MICROPHONE_PERMISSION_TEXT "GitarrenAmp braucht den Audioeingang fuer die Gitarre."
+  VST3_CATEGORIES Fx Distortion
+  COPY_PLUGIN_AFTER_BUILD FALSE
   FORMATS ${GA_FORMATS})
 
 target_sources(GitarrenAmp PRIVATE
@@ -130,8 +132,10 @@ target_link_libraries(GitarrenAmp
 # JUCE packt den App-Code in eine statische Bibliothek (GitarrenAmp_SharedCode). Aus der
 # nimmt der Linker nur Objektdateien, auf die etwas verweist - die NAM-Architekturen
 # (WaveNet, LSTM, A2 ...) registrieren sich aber nur ueber statische Objekte und fielen
-# dabei weg ("No config parser registered"). Darum die NAM-Objekte direkt in die EXE.
-target_sources(GitarrenAmp_Standalone PRIVATE $<TARGET_OBJECTS:nam_core>)
+# dabei weg ("No config parser registered"). Darum die NAM-Objekte direkt in jedes Format.
+foreach(fmt IN LISTS GA_FORMATS)
+  target_sources(GitarrenAmp_${fmt} PRIVATE $<TARGET_OBJECTS:nam_core>)
+endforeach()
 
 # ---------------------------------------------------------------------------
 # Offline-Tests (ohne Audiogeraet)

@@ -115,6 +115,8 @@ public:
     /** Bereitet ein frisch geladenes Modell auf die aktuelle Samplerate vor. */
     void prepareModel (NamModel& m) const { m.prepare (sampleRate, maxBlock); }
     bool hasModel() const noexcept { return modelLoaded.load(); }
+    /** Zusaetzliche Verzoegerung durch das Umrechnen der Samplerate im NAM-Modell (fuer die Latenzmeldung an den Host). */
+    int getModelLatencySamples() const noexcept { return modelLatency.load(); }
 
     // --- Box-IR (Message-Thread) --------------------------------------------
     /** Laedt eine Box-IR (.wav). false, wenn die Datei keine brauchbare IR ist. */
@@ -146,6 +148,7 @@ private:
     juce::SpinLock modelLock;
     std::unique_ptr<NamModel> model;
     std::atomic<bool> modelLoaded { false };
+    std::atomic<int> modelLatency { 0 };
     std::atomic<float> modelInputDbu { 0.0f }, modelLoudnessDb { 0.0f };
     std::atomic<bool> modelHasInputLevel { false }, modelHasLoudness { false };
 
@@ -156,6 +159,11 @@ private:
     ToneStack tone;
     juce::dsp::Convolution cab;
     std::atomic<bool> irLoaded { false };
+    // juce::dsp::Convolution reicht neue IRs aus loadImpulseResponse() UND aus process() in dieselbe
+    // Warteschlange ein, die nur einen Schreiber vertraegt. Laeuft Audio waehrend eines IR-Wechsels,
+    // kann das die Warteschlange beschaedigen (Absturz "bad_function_call", gefunden mit pluginval).
+    // Der Lock wird nur fuer das Einreihen gehalten (keine Allokation, wenige Mikrosekunden).
+    juce::SpinLock cabLock;
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> inGain, outGain;
     std::vector<float> work, gateGains;

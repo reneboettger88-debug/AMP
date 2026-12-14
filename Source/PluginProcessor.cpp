@@ -184,6 +184,14 @@ void AmpProcessor::parameterChanged (const juce::String& id, float)
 
 void AmpProcessor::handleAsyncUpdate()
 {
+    if (reloadRequested.exchange (false))
+    {
+        // nach dem Wiederherstellen eines Zustands: Box und ggf. eigenes Capture neu laden
+        loadedCab = -1;
+        if ((int) pAmpType->load() == 0)
+            modelChoice = -2;
+    }
+
     // --- Amp: NAM-Capture laden, falls die Auswahl ein anderes verlangt -------
     const int wantedAmp = (int) pAmpType->load();
     if (wantedAmp == 0)
@@ -248,6 +256,7 @@ void AmpProcessor::handleAsyncUpdate()
         }
     }
 
+    updateLatency();
     if (onStatusChanged)
         onStatusChanged();
 }
@@ -331,6 +340,16 @@ void AmpProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
     loadMeasurer.reset (sampleRate, samplesPerBlock);
     applyParameters();
     engine.prepare (sampleRate, samplesPerBlock);
+    updateLatency();
+}
+
+void AmpProcessor::updateLatency()
+{
+    // Nur NAM-Captures mit anderer Samplerate als der Host verzoegern (Resampler); DSP-Amps nicht.
+    const bool usesModel = dspAmpIndex ((int) pAmpType->load()) < 0;
+    const int latency = usesModel ? engine.getModelLatencySamples() : 0;
+    if (latency != getLatencySamples())
+        setLatencySamples (latency);
 }
 
 void AmpProcessor::applyParameters() noexcept
@@ -464,6 +483,7 @@ void AmpProcessor::installModel (std::unique_ptr<ga::NamModel> m, int choice, ju
         }
         if (choice == 0)
             setParam (ids::ampType, 0.0f); // geladenes eigenes Capture ist jetzt der aktive Amp
+        updateLatency();
     }
 
     if (onStatusChanged)
@@ -649,11 +669,13 @@ void AmpProcessor::setStateInformation (const void* data, int sizeInBytes)
         ampFile = amp.existsAsFile() ? amp : juce::File();
         cabFile = cab.existsAsFile() ? cab : juce::File();
     }
-    loadedCab = -1;
-    if ((int) pAmpType->load() == 0)
-        modelChoice = -2; // eigenes Capture neu laden
-    handleAsyncUpdate();
-    applyParameters();
+    // Laden nur auf dem Message-Thread: Hosts (und pluginval) rufen setStateInformation auch aus
+    // Hintergrund-Threads auf, die Faltung darf aber nur von einem Thread aus neue IRs bekommen.
+    reloadRequested = true;
+    if (juce::MessageManager::existsAndIsCurrentThread())
+        handleAsyncUpdate();
+    else
+        triggerAsyncUpdate();
 }
 
 juce::AudioProcessorEditor* AmpProcessor::createEditor()
