@@ -1,9 +1,15 @@
-# GitarrenAmp
+# GitarrenAmp – Rene Modular
 
-Standalone-Gitarrenverstärker für den PC auf Basis von [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerCore) (NAM).
-Gitarre rein, Amp-Capture (`.nam`) und Box-Impulsantwort (`.wav`) laden, spielen.
+Gitarrenverstärker für Windows auf Basis von [Neural Amp Modeler](https://github.com/sdatkinson/NeuralAmpModelerCore) (NAM),
+als eigenständige App und als VST3-Plugin. 15 echte Amp-Captures, 7 Boxen und 24 Presets sind dabei,
+eigene `.nam`-Captures und `.wav`-Boxen lassen sich laden.
 
-Stand: **Phase 1, Audio-Grundgerüst** (siehe Plan-Dokument im Projekt).
+![GitarrenAmp](docs/screenshot.png)
+
+## Download
+
+**[Neueste Version herunterladen](../../releases/latest)**: dort die Datei `GitarrenAmp-Setup-….exe` laden und starten.
+Das Setup installiert wahlweise die App, das VST3-Plugin oder beides (Windows 10/11, 64 Bit).
 
 ## Was Phase 1 kann
 
@@ -165,16 +171,14 @@ Eingang (L/R/Summe) -> Gain + Kalibrierung -> [Pegel IN] -> Gate-Erkennung
 
 ## Lizenzen
 
+GitarrenAmp ist Open Source unter der **GNU Affero General Public License v3.0** (siehe `LICENSE`).
+Du darfst es nutzen, weitergeben und ändern. Wer eine geänderte Fassung weitergibt, muss deren Quellcode
+ebenfalls unter der AGPL-3.0 offenlegen.
+
+Bestandteile:
+- JUCE 8: AGPLv3 (deshalb steht das ganze Projekt unter AGPL-3.0)
 - NeuralAmpModelerCore, AudioDSPTools: MIT
-- Frakturschrift UnifrakturMaguntia: SIL Open Font License (`Factory/LICENSES/OFL-UnifrakturMaguntia.txt`)
-- JUCE 8: AGPLv3 oder kommerzielle Lizenz. Solange dieses Projekt privat oder Open Source (AGPLv3) bleibt, passt das.
+- Mitgelieferte Captures und IRs: MIT, GPL-3.0 und CC0, siehe `Factory/CREDITS.md` und `Factory/LICENSES/`
+- Frakturschrift UnifrakturMaguntia: SIL Open Font License
 - ASIO SDK: Steinberg-Lizenz (wird nicht mitgeliefert)
-- Mitgelieferte Captures und IRs: MIT, GPL-3.0 und CC0, siehe `Factory/CREDITS.md`. Wer die EXE weitergibt,
-  legt `Factory/CREDITS.md` und `Factory/LICENSES/` bei.
-
-## Eigene Amp-Fotos
-
-Die App zeichnet zu jedem Amp und jeder Box eine eigene Ansicht im Stil des Vorbilds (ohne Hersteller-Logos).
-Wer echte Fotos sehen will, legt sie über den Knopf „Bilder-Ordner“ ab
-(`%APPDATA%\GitarrenAmp\Bilder`). Die Dateinamen stehen in der dort erzeugten `LIESMICH.txt`,
-z. B. `us-twin.png` oder `box-4x12-v30.png`. Für eigene Captures: Bild mit gleichem Namen neben die `.nam`-Datei legen.
+- Logo „Rene Distorsion Modular“: © René Modular, alle Rechte vorbehalten (nicht Teil der AGPL)
